@@ -13,7 +13,8 @@
   const PROJECTS_INDEX_PREFIX = "pab.sites.projects.v1|";
   const MAX_PROJECTS = 10;
   let pnbSelected = "";
-  let pnbSearch = "";
+  let globalResults = [];
+  let globalSearchActive = -1;
 
   function currentLogin() {
     const user = window.PABAuth && window.PABAuth.currentUser
@@ -691,6 +692,292 @@
     select.value = activeId;
   }
 
+  // --- wyszukiwarka globalna ----------------------------------------------
+
+  const GLOBAL_SEARCH_LIMIT = 15;
+
+  function resultCountText(count) {
+    if (count === 1) return "1 wynik";
+    const last = count % 10;
+    const lastTwo = count % 100;
+    const word = last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)
+      ? "wyniki" : "wyników";
+    return count + " " + word;
+  }
+
+  function buildGlobalSearchIndex() {
+    const items = [];
+
+    const pages = [
+      ["start", "Start", "Nowy projekt, przykład, import danych, kompletność"],
+      ["dane/ogolne", "Dane ogólne", sectionMeta("ogolne")[1]],
+      ["dane/pzt", "PZT", sectionMeta("pzt")[1]],
+      ["dane/pab", "PAB", sectionMeta("pab")[1]],
+      ["dane/bioz", "BIOZ", sectionMeta("bioz")[1]],
+      ["projektanci", "Projektanci i autorzy", "Osoby podpisujące dokumenty"],
+      ["bilans", "Bilans terenu i obiekty", "Powierzchnie, wskaźniki, obiekty na działce"],
+      ["dokumenty", "Dokumenty do wniosku", "Wymagane dokumenty i ich status"],
+      ["zalaczniki", "Załączniki", "Mapa, MPZP, wypisy i inne załączniki"],
+      ["pnb", "Materiały PnB", "34 wzory PB do wypełnienia i wygenerowania DOCX/PDF"],
+      ["kontrola", "Kontrola dokumentacji", "Błędy, uwagi i informacje o danych"],
+      ["podglad", "Podgląd dokumentu", "Treść dokumentów, motyw, Word i PDF"],
+      ["konto", "Panel konta", "Projekty i ustawienia konta"],
+      ["o-programie", "O programie", "Informacje o wersji i autorze"]
+    ];
+    pages.forEach(function (page) {
+      items.push({
+        category: "Zakładka",
+        label: page[1],
+        detail: page[2],
+        haystack: page[1] + " " + page[2],
+        route: page[0],
+        selector: "#view h1"
+      });
+    });
+
+    Object.keys(F.groups || {}).forEach(function (section) {
+      const sectionLabel = sectionMeta(section)[0];
+      (F.groups[section] || []).forEach(function (group) {
+        (group.rows || []).forEach(function (row) {
+          const path = section + "." + row.key;
+          const value = getVal(section, row.key);
+          items.push({
+            category: "Pole formularza",
+            label: compactLabel(row.label),
+            detail: sectionLabel + " · " + group.title,
+            haystack: row.label + " " + group.title + " " + sectionLabel + " " +
+              row.key + " " + (F.hints[path] || "") + " " + asSearchText(value),
+            route: routeForSection(section),
+            selector: fieldSelector(section, row.key)
+          });
+        });
+      });
+    });
+
+    const tables = [
+      {
+        kind: "projektanci", route: "projektanci", section: "Projektanci",
+        rows: (project.ogolne && project.ogolne.projektanci) || [],
+        fields: [
+          ["funkcja", "Funkcja"], ["imie", "Imię i nazwisko"],
+          ["specjalnosc", "Specjalność"], ["uprawnienia", "Nr uprawnień"]
+        ]
+      },
+      {
+        kind: "bilans", route: "bilans", section: "Bilans terenu",
+        rows: project.bilans || [],
+        fields: [["pozycja", "Pozycja"], ["kategoria", "Kategoria"], ["powierzchnia", "Powierzchnia"]]
+      },
+      {
+        kind: "obiekty", route: "bilans", section: "Obiekty na działce",
+        rows: project.obiekty || [],
+        fields: [
+          ["nazwa", "Nazwa obiektu"], ["rodzaj", "Rodzaj"], ["pow_zab", "Powierzchnia zabudowy"],
+          ["wymiary", "Wymiary"], ["wysokosc", "Wysokość"],
+          ["kondygnacje", "Kondygnacje"], ["uwagi", "Uwagi"]
+        ]
+      },
+      {
+        kind: "dokumenty", route: "dokumenty", section: "Dokumenty do wniosku",
+        rows: project.dokumenty || [],
+        fields: [["nazwa", "Dokument"], ["status", "Status"], ["uwagi", "Uwagi"]]
+      },
+      {
+        kind: "zalaczniki", route: "zalaczniki", section: "Załączniki",
+        rows: project.zalaczniki || [],
+        fields: [["nazwa", "Załącznik"], ["status", "Status"], ["opis", "Opis"]]
+      }
+    ];
+    tables.forEach(function (table) {
+      (table.rows || []).forEach(function (row, index) {
+        table.fields.forEach(function (field) {
+          const value = row ? row[field[0]] : "";
+          if (!asSearchText(value)) return;
+          items.push({
+            category: "Dane w tabeli",
+            label: field[1] + ": " + asSearchText(value),
+            detail: table.section + " · wiersz " + (index + 1),
+            haystack: field[1] + " " + asSearchText(value) + " " + table.section,
+            route: table.route,
+            selector: '[data-row="' + table.kind + '"][data-index="' + index +
+              '"][data-field="' + field[0] + '"]'
+          });
+        });
+      });
+    });
+
+    if (window.PABPnb) {
+      sortedPnbTemplates().forEach(function (tpl) {
+        const tplLabel = tpl.code ? tpl.code + " – " + tpl.title : tpl.title;
+        items.push({
+          category: "Wzór PnB",
+          label: tplLabel,
+          detail: tpl.file || "",
+          haystack: tpl.code + " " + tpl.title + " " + (tpl.file || "") + " " + (tpl.basis || ""),
+          route: "pnb",
+          selector: "#pnb-template",
+          pnbTemplate: tpl.id
+        });
+        (tpl.fields || []).forEach(function (field) {
+          const key = window.PABPnb.storageKey(tpl, field);
+          const selector = field.kind === "checks"
+            ? '[data-pnb-check="' + key + '"]'
+            : '[data-bind="pnb.' + key + '"]';
+          const value = window.PABPnb.value(project, tpl, field);
+          items.push({
+            category: "Pole PnB",
+            label: field.label,
+            detail: (tpl.code ? tpl.code + " – " : "") + tpl.title +
+              (field.group ? " · " + field.group : ""),
+            haystack: field.label + " " + (field.group || "") + " " + tplLabel + " " +
+              (tpl.file || "") + " " + asSearchText(value) + " " +
+              (field.options || []).join(" "),
+            route: "pnb",
+            selector: selector,
+            pnbTemplate: tpl.id
+          });
+        });
+      });
+    }
+
+    return items;
+  }
+
+  function asSearchText(value) {
+    if (value === undefined || value === null) return "";
+    if (Array.isArray(value)) return value.map(asSearchText).filter(Boolean).join(" ");
+    if (typeof value === "object") {
+      return Object.keys(value).map(function (key) {
+        return key + " " + asSearchText(value[key]);
+      }).join(" ");
+    }
+    return String(value);
+  }
+
+  function scoreGlobalResult(item, query) {
+    const label = normalizeSearch(item.label);
+    const detail = normalizeSearch(item.detail);
+    if (label === query) return 0;
+    if (label.indexOf(query) === 0) return 1;
+    if (detail.indexOf(query) === 0) return 2;
+    if (label.indexOf(query) >= 0) return 3;
+    if (detail.indexOf(query) >= 0) return 4;
+    return 5;
+  }
+
+  function updateGlobalSearch(value) {
+    const box = $("#global-search-results");
+    if (!box) return;
+    const query = normalizeSearch(value);
+    if (!query) return hideGlobalSearchResults();
+    globalResults = buildGlobalSearchIndex()
+      .map(function (item, order) {
+        return {
+          item: item,
+          order: order,
+          score: normalizeSearch(item.haystack).indexOf(query) >= 0
+            ? scoreGlobalResult(item, query) : -1
+        };
+      })
+      .filter(function (entry) { return entry.score >= 0; })
+      .sort(function (a, b) { return a.score - b.score || a.order - b.order; })
+      .slice(0, GLOBAL_SEARCH_LIMIT)
+      .map(function (entry) { return entry.item; });
+    globalSearchActive = globalResults.length ? 0 : -1;
+    renderGlobalSearchResults();
+  }
+
+  function renderGlobalSearchResults() {
+    const box = $("#global-search-results");
+    if (!box) return;
+    if (!globalResults.length) {
+      box.innerHTML = '<div class="global-search-empty">Brak wyników. Spróbuj nazwy pola, wzoru lub wpisanej wartości.</div>';
+      box.hidden = false;
+      return;
+    }
+    box.innerHTML = '<div class="global-search-category">' +
+      resultCountText(globalResults.length) + " · najtrafniejsze</div>" +
+      globalResults.map(function (item, index) {
+        return '<button type="button" class="global-search-item' +
+          (index === globalSearchActive ? " active" : "") +
+          '" data-act="global-result" data-index="' + index + '">' +
+          "<strong>" + esc(item.label) + "</strong>" +
+          "<small>" + esc(item.category) +
+          (item.detail ? " · " + esc(item.detail) : "") + "</small></button>";
+      }).join("");
+    box.hidden = false;
+  }
+
+  function hideGlobalSearchResults() {
+    const box = $("#global-search-results");
+    if (box) {
+      box.hidden = true;
+      box.innerHTML = "";
+    }
+    globalResults = [];
+    globalSearchActive = -1;
+  }
+
+  function setGlobalSearchActive(index) {
+    if (!globalResults.length) return;
+    globalSearchActive = (index + globalResults.length) % globalResults.length;
+    const box = $("#global-search-results");
+    if (!box) return;
+    Array.prototype.forEach.call(box.querySelectorAll(".global-search-item"), function (node, i) {
+      node.classList.toggle("active", i === globalSearchActive);
+    });
+    const active = box.querySelector(".global-search-item.active");
+    if (active && typeof active.scrollIntoView === "function") {
+      active.scrollIntoView({ block: "nearest" });
+    }
+  }
+
+  function chooseGlobalResult(index) {
+    const item = globalResults[index];
+    if (!item) return;
+    hideGlobalSearchResults();
+    const input = $("#global-search-input");
+    if (input) input.value = "";
+    if (item.pnbTemplate) {
+      pnbSelected = item.pnbTemplate;
+      if (!project.meta) project.meta = {};
+      project.meta.pnbTemplate = item.pnbTemplate;
+      saveProject(true);
+    }
+    pendingFocus = {
+      route: item.route,
+      selector: item.selector,
+      label: item.label
+    };
+    const current = route().join("/");
+    if (item.pnbTemplate) {
+      if (current === "pnb") render();
+      else go("pnb");
+      return;
+    }
+    if (current === item.route) applyPendingFocus();
+    else go(item.route);
+  }
+
+  function onGlobalSearchKeydown(event) {
+    if (event.key === "Escape") {
+      hideGlobalSearchResults();
+      return;
+    }
+    const input = $("#global-search-input");
+    if (!input || document.activeElement !== input || !globalResults.length) return;
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setGlobalSearchActive(globalSearchActive + 1);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setGlobalSearchActive(globalSearchActive - 1);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      chooseGlobalResult(globalSearchActive < 0 ? 0 : globalSearchActive);
+    }
+  }
+
   // --- widoki --------------------------------------------------------------
 
   function viewStart() {
@@ -832,14 +1119,18 @@
     );
   }
 
-  function viewSection(section) {
-    const groups = F.groups[section] || [];
-    const meta = {
+  function sectionMeta(section) {
+    return {
       ogolne: ["Dane ogólne", "Podstawowe informacje o inwestycji, inwestorze i opracowaniu."],
       pzt: ["Projekt zagospodarowania terenu", "Zakres i sposób zagospodarowania działki."],
       pab: ["Opis architektoniczno-budowlany", "Rozwiązania architektoniczne, techniczne i środowiskowe."],
-      bioz: ["Bezpieczeństwo i ochrona zdrowia", "Informacja BIOZ oraz plan BIOZ."],
+      bioz: ["Bezpieczeństwo i ochrona zdrowia", "Informacja BIOZ oraz plan BIOZ."]
     }[section] || ["Dane", ""];
+  }
+
+  function viewSection(section) {
+    const groups = F.groups[section] || [];
+    const meta = sectionMeta(section);
 
     let html =
       '<div class="page-head"><div><h1>' + esc(meta[0]) + "</h1><p>" + esc(meta[1]) + "</p></div>" +
@@ -1090,18 +1381,10 @@
 
   function normalizeSearch(text) {
     return String(text || "")
+      .toLocaleLowerCase("pl")
+      .replace(/ł/g, "l")
       .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-      .toLocaleLowerCase("pl").trim();
-  }
-
-  function filteredPnbTemplates() {
-    const query = normalizeSearch(pnbSearch);
-    if (!query) return sortedPnbTemplates();
-    return sortedPnbTemplates().filter(function (item) {
-      return normalizeSearch(
-        (item.code ? item.code + " " : "") + item.title + " " + (item.file || "")
-      ).indexOf(query) >= 0;
-    });
+      .trim();
   }
 
   function pnbOption(item, selectedId) {
@@ -1111,34 +1394,7 @@
   }
 
   function pnbOptions(selectedId) {
-    const list = filteredPnbTemplates();
-    if (!list.length) {
-      return '<option value="" selected disabled>Brak wyników – zmień wyszukiwanie</option>';
-    }
-    const visible = list.some(function (item) { return item.id === selectedId; });
-    const placeholder = visible ? "" : '<option value="" selected>Wybierz z wyników…</option>';
-    return placeholder + list.map(function (item) { return pnbOption(item, selectedId); }).join("");
-  }
-
-  function updatePnbOptions() {
-    const select = $("#pnb-template");
-    if (!select) return;
-    const selected = pnbSelected || (project.meta && project.meta.pnbTemplate) || "";
-    select.innerHTML = pnbOptions(selected);
-    const count = $("#pnb-search-count");
-    if (count) {
-      const total = filteredPnbTemplates().length;
-      if (!pnbSearch) {
-        count.textContent = total + " wzorów";
-      } else {
-        const last = total % 10;
-        const lastTwo = total % 100;
-        const word = total === 1 ? "wynik"
-          : (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) ? "wyniki"
-          : "wyników";
-        count.textContent = total + " " + word;
-      }
-    }
+    return sortedPnbTemplates().map(function (item) { return pnbOption(item, selectedId); }).join("");
   }
 
   function currentPnb() {
@@ -1197,9 +1453,6 @@
       "<p>34 urzędowe wzory do uzupełnienia danymi projektu i wygenerowania do Word lub PDF. " +
       "Wartości zapisują się lokalnie w bieżącym projekcie.</p></div>" +
       '<div class="head-actions">' +
-      '<input id="pnb-search" class="inline pnb-search" type="search" aria-label="Szukaj wzoru" ' +
-      'placeholder="Szukaj wzoru…" value="' + esc(pnbSearch) + '">' +
-      '<span id="pnb-search-count" class="small muted"></span>' +
       '<select id="pnb-template" class="inline">' + options + "</select>" +
       '<button class="btn small" data-act="pnb-fill" title="Uzupełnij puste pola z danych projektu">Uzupełnij z projektu</button>' +
       '<button class="btn small" data-act="pnb-clear">Wyczyść pola</button>' +
@@ -1480,10 +1733,7 @@
     renderSteps(head, parts[1]);
     document.title = (TITLES[head === "dane" ? parts[1] || "ogolne" : head] || "Start") + " – " + F.app.name;
 
-    if (head === "pnb" || head === "materialy-pnb") {
-      updatePnbOptions();
-      renderPnbPreview();
-    }
+    if (head === "pnb" || head === "materialy-pnb") renderPnbPreview();
     if (head === "podglad" || head === "preview") initPreview();
     if (head === "kontrola" || head === "check") runCheck();
     applyPendingFocus();
@@ -2160,10 +2410,15 @@
   }
 
   function onClick(event) {
+    if (!event.target.closest("#global-search")) hideGlobalSearchResults();
     const target = event.target.closest("[data-act]");
     if (!target) return;
     const act = target.getAttribute("data-act");
 
+    if (act === "global-result") {
+      chooseGlobalResult(Number(target.getAttribute("data-index")));
+      return;
+    }
     if (act === "logout") {
       askConfirm("Wylogować się z PAB cyfrowej na tym urządzeniu?", "Wyloguj").then(function (ok) {
         if (!ok) return;
@@ -2386,9 +2641,8 @@
 
   function onInput(event) {
     const target = event.target;
-    if (target.id === "pnb-search") {
-      pnbSearch = target.value;
-      updatePnbOptions();
+    if (target.id === "global-search-input") {
+      updateGlobalSearch(target.value);
       return;
     }
     if (target.matches("input[data-bind], textarea[data-bind], select[data-bind]")) {
@@ -2643,6 +2897,11 @@
       '<header class="topbar">' +
       '<a class="brand" href="#/start"><span class="logo">PAB</span>' +
       '<span class="brand-text"><strong>' + esc(F.app.name) + "</strong><small>" + esc(F.app.tagline) + "</small></span></a>" +
+      '<div class="global-search" id="global-search">' +
+      '<input id="global-search-input" type="search" aria-label="Szukaj w całym programie" ' +
+      'placeholder="Szukaj w całym programie…" autocomplete="off">' +
+      '<div id="global-search-results" class="global-search-results" hidden></div>' +
+      "</div>" +
       '<div class="topbar-tools">' +
       '<span class="chip" id="engine-chip">silnik: nieuruchomiony</span>' +
       '<span class="chip save" id="save-state">zapis lokalny</span>' +
@@ -2664,6 +2923,12 @@
     document.addEventListener("click", onClick);
     document.addEventListener("change", onChange);
     document.addEventListener("input", onInput);
+    document.addEventListener("focusin", function (event) {
+      if (event.target.id === "global-search-input" && event.target.value.trim()) {
+        updateGlobalSearch(event.target.value);
+      }
+    });
+    document.addEventListener("keydown", onGlobalSearchKeydown);
     document.addEventListener("change", onFile);
     window.addEventListener("hashchange", render);
 

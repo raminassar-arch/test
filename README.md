@@ -34,6 +34,16 @@ Hosting: GitHub Pages, gałąź `main`, katalog główny (`/`).
 | Konta | `accounts.json` | edytowalna lista użytkowników |
 | Ekran startowy | `js\auth.js` | logowanie przed uruchomieniem aplikacji |
 | Interfejs | `js\app.js`, `app.css`, `index.html` | routing, formularze, podgląd, eksport i kontrola |
+| Wyszukiwarka | `js\app.js`, `app.css` | wyszukiwanie w całym programie: zakładki, pola, wartości i wzory PnB |
+
+Pole **„Szukaj w całym programie…”** znajduje się w górnym pasku, więc działa
+na każdej zakładce. Wyniki obejmują nazwy zakładek, etykiety i wartości pól
+formularzy, wpisy w tabelach (projektanci, bilans, obiekty, dokumenty,
+załączniki) oraz wzory i pola PnB. Wpisanie fragmentu nazwy, symbolu lub
+wartości pokazuje listę najtrafniejszych trafień; wybór wyniku przechodzi do
+właściwej zakładki, ustawia wzór PnB, gdy to potrzebne, i fokusuje wskazany
+element. Strzałki przesuwają zaznaczenie, Enter wybiera wynik, Escape zamyka
+listę. Wyszukiwanie nie rozróżnia wielkości liter ani polskich znaków.
 
 Kluczowa decyzja: **teksty prawne nie są przepisane na JavaScript**. `content.py`
 (ok. 2,4 tys. linii) jest kopiowany do `engine\` i wykonywany w przeglądarce,
@@ -225,12 +235,12 @@ Skrypt:
 * wypisuje liczbę pól, grup i wersję.
 
 Następnie **podnieś token w odnośnikach `?v=`** w `index.html`
-(`app.css?v=1.9.20-3`, `js\app.js?v=1.9.20-3`, …). Bez tego przeglądarki użytkowników
+(`app.css?v=1.9.20-4`, `js\app.js?v=1.9.20-4`, …). Bez tego przeglądarki użytkowników
 mogą trzymać stare pliki z pamięci podręcznej. Wersja `1.9.20` oznacza wersję
 statyczną bez płatności, z bezpośrednim eksportem PDF/DOCX w *Podglądzie*
 (bez licencji i bez TXT). PDF jest budowany w przeglądarce przez `js\pdf.js`,
-bez okna druku. Token `-2` oznacza wyłącznie odświeżenie pamięci podręcznej
-po zmianie silnika PnB – numer wersji programu pozostaje `1.9.20`.
+bez okna druku. Token `-4` oznacza wyłącznie odświeżenie pamięci podręcznej
+po zmianach interfejsu – numer wersji programu pozostaje `1.9.20`.
 
 ---
 
@@ -302,7 +312,7 @@ są rozpoznawane jako aliasy, dzięki czemu starsze projekty nie tracą wyglądu
 Każdy DOCX (nagłówek VML) i każda strona wydruku/PDF zawierają dwulinijkowy znak
 wodny **„BIM ARCHITECTS & CONSULTANTS / WERSJA TESTOWA”**. Zmiana motywu nie
 zmienia treści dokumentów – `sites\parity_hash.py` nadal potwierdza identyczne
-akapity. Statyczna wersja używa cache-bustingu `?v=1.9.20-3`.
+akapity. Statyczna wersja używa cache-bustingu `?v=1.9.20-4`.
 
 ---
 
@@ -326,9 +336,10 @@ Wszystkie wzory mają dwa wyjścia, dostępne w sekcji „Podgląd dokumentu”:
   znak wodny na każdej stronie i numerację „Strona X z Y”.
 
 Lista wzorów jest sortowana alfabetycznie (A–Z) według widocznej etykiety.
-Pole **„Szukaj wzoru…”** filtruje listę po symbolu, nazwie i nazwie pliku
-(bez rozróżniania wielkości liter i polskich znaków); licznik pokazuje liczbę
-wyników, a wybór z wyników odświeża formularz i podgląd.
+Wyszukiwarka w nagłówku (**„Szukaj w całym programie…”**) obejmuje również
+wzory i pola PnB: po wybraniu wyniku program otwiera zakładkę *Materiały PnB*,
+ustawia wskazany wzór i fokusuje pole lub wiersz. Nie ma osobnego pola
+wyszukiwania wewnątrz zakładki PnB.
 
 Indeks formularzy znajduje się w `js\pnb-data.js` (34 wzory, 1559 pól,
 z kotwicami akapitów w `anchor`), a silnik w `js\pnb.js`. Wygenerowane pliki
