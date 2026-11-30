@@ -225,7 +225,7 @@ Skrypt:
 * wypisuje liczbę pól, grup i wersję.
 
 Następnie **podnieś token w odnośnikach `?v=`** w `index.html`
-(`app.css?v=1.9.20-2`, `js\app.js?v=1.9.20-2`, …). Bez tego przeglądarki użytkowników
+(`app.css?v=1.9.20-3`, `js\app.js?v=1.9.20-3`, …). Bez tego przeglądarki użytkowników
 mogą trzymać stare pliki z pamięci podręcznej. Wersja `1.9.20` oznacza wersję
 statyczną bez płatności, z bezpośrednim eksportem PDF/DOCX w *Podglądzie*
 (bez licencji i bez TXT). PDF jest budowany w przeglądarce przez `js\pdf.js`,
@@ -302,7 +302,7 @@ są rozpoznawane jako aliasy, dzięki czemu starsze projekty nie tracą wyglądu
 Każdy DOCX (nagłówek VML) i każda strona wydruku/PDF zawierają dwulinijkowy znak
 wodny **„BIM ARCHITECTS & CONSULTANTS / WERSJA TESTOWA”**. Zmiana motywu nie
 zmienia treści dokumentów – `sites\parity_hash.py` nadal potwierdza identyczne
-akapity. Statyczna wersja używa cache-bustingu `?v=1.9.20-2`.
+akapity. Statyczna wersja używa cache-bustingu `?v=1.9.20-3`.
 
 ---
 
@@ -325,8 +325,10 @@ Wszystkie wzory mają dwa wyjścia, dostępne w sekcji „Podgląd dokumentu”:
   akapity, wyrównanie, tabele i rozmiary czcionek, ma pełne polskie znaki,
   znak wodny na każdej stronie i numerację „Strona X z Y”.
 
-Lista wzorów jest sortowana alfabetycznie (A–Z) według widocznej etykiety,
-a podgląd odświeża się automatycznie po zmianie wzoru lub danych.
+Lista wzorów jest sortowana alfabetycznie (A–Z) według widocznej etykiety.
+Pole **„Szukaj wzoru…”** filtruje listę po symbolu, nazwie i nazwie pliku
+(bez rozróżniania wielkości liter i polskich znaków); licznik pokazuje liczbę
+wyników, a wybór z wyników odświeża formularz i podgląd.
 
 Indeks formularzy znajduje się w `js\pnb-data.js` (34 wzory, 1559 pól,
 z kotwicami akapitów w `anchor`), a silnik w `js\pnb.js`. Wygenerowane pliki

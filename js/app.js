@@ -13,6 +13,7 @@
   const PROJECTS_INDEX_PREFIX = "pab.sites.projects.v1|";
   const MAX_PROJECTS = 10;
   let pnbSelected = "";
+  let pnbSearch = "";
 
   function currentLogin() {
     const user = window.PABAuth && window.PABAuth.currentUser
@@ -1087,6 +1088,59 @@
     });
   }
 
+  function normalizeSearch(text) {
+    return String(text || "")
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .toLocaleLowerCase("pl").trim();
+  }
+
+  function filteredPnbTemplates() {
+    const query = normalizeSearch(pnbSearch);
+    if (!query) return sortedPnbTemplates();
+    return sortedPnbTemplates().filter(function (item) {
+      return normalizeSearch(
+        (item.code ? item.code + " " : "") + item.title + " " + (item.file || "")
+      ).indexOf(query) >= 0;
+    });
+  }
+
+  function pnbOption(item, selectedId) {
+    const label = item.code ? item.code + " – " + item.title : item.title;
+    return '<option value="' + esc(item.id) + '"' + (item.id === selectedId ? " selected" : "") + ">" +
+      esc(label.length > 92 ? label.slice(0, 89) + "…" : label) + "</option>";
+  }
+
+  function pnbOptions(selectedId) {
+    const list = filteredPnbTemplates();
+    if (!list.length) {
+      return '<option value="" selected disabled>Brak wyników – zmień wyszukiwanie</option>';
+    }
+    const visible = list.some(function (item) { return item.id === selectedId; });
+    const placeholder = visible ? "" : '<option value="" selected>Wybierz z wyników…</option>';
+    return placeholder + list.map(function (item) { return pnbOption(item, selectedId); }).join("");
+  }
+
+  function updatePnbOptions() {
+    const select = $("#pnb-template");
+    if (!select) return;
+    const selected = pnbSelected || (project.meta && project.meta.pnbTemplate) || "";
+    select.innerHTML = pnbOptions(selected);
+    const count = $("#pnb-search-count");
+    if (count) {
+      const total = filteredPnbTemplates().length;
+      if (!pnbSearch) {
+        count.textContent = total + " wzorów";
+      } else {
+        const last = total % 10;
+        const lastTwo = total % 100;
+        const word = total === 1 ? "wynik"
+          : (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) ? "wyniki"
+          : "wyników";
+        count.textContent = total + " " + word;
+      }
+    }
+  }
+
   function currentPnb() {
     const lib = window.PABPnb;
     if (!lib) return null;
@@ -1107,11 +1161,7 @@
         "<p>Indeks wzorów nie został wczytany. Uruchom ponownie stronę.</p></section>";
     }
     const tpl = currentPnb();
-    const options = sortedPnbTemplates().map(function (item) {
-      const label = item.code ? item.code + " – " + item.title : item.title;
-      return '<option value="' + esc(item.id) + '"' + (item.id === tpl.id ? " selected" : "") + ">" +
-        esc(label.length > 92 ? label.slice(0, 89) + "…" : label) + "</option>";
-    }).join("");
+    const options = pnbOptions(tpl.id);
     const groups = [];
     tpl.fields.forEach(function (field) {
       const title = field.group || "Dane do uzupełnienia";
@@ -1147,6 +1197,9 @@
       "<p>34 urzędowe wzory do uzupełnienia danymi projektu i wygenerowania do Word lub PDF. " +
       "Wartości zapisują się lokalnie w bieżącym projekcie.</p></div>" +
       '<div class="head-actions">' +
+      '<input id="pnb-search" class="inline pnb-search" type="search" aria-label="Szukaj wzoru" ' +
+      'placeholder="Szukaj wzoru…" value="' + esc(pnbSearch) + '">' +
+      '<span id="pnb-search-count" class="small muted"></span>' +
       '<select id="pnb-template" class="inline">' + options + "</select>" +
       '<button class="btn small" data-act="pnb-fill" title="Uzupełnij puste pola z danych projektu">Uzupełnij z projektu</button>' +
       '<button class="btn small" data-act="pnb-clear">Wyczyść pola</button>' +
@@ -1427,7 +1480,10 @@
     renderSteps(head, parts[1]);
     document.title = (TITLES[head === "dane" ? parts[1] || "ogolne" : head] || "Start") + " – " + F.app.name;
 
-    if (head === "pnb" || head === "materialy-pnb") renderPnbPreview();
+    if (head === "pnb" || head === "materialy-pnb") {
+      updatePnbOptions();
+      renderPnbPreview();
+    }
     if (head === "podglad" || head === "preview") initPreview();
     if (head === "kontrola" || head === "check") runCheck();
     applyPendingFocus();
@@ -2306,6 +2362,7 @@
     const target = event.target;
     if (target.id === "project-select") return openProject(target.value);
     if (target.id === "pnb-template") {
+      if (!target.value) return;
       pnbSelected = target.value;
       if (!project.meta) project.meta = {};
       project.meta.pnbTemplate = pnbSelected;
@@ -2329,6 +2386,11 @@
 
   function onInput(event) {
     const target = event.target;
+    if (target.id === "pnb-search") {
+      pnbSearch = target.value;
+      updatePnbOptions();
+      return;
+    }
     if (target.matches("input[data-bind], textarea[data-bind], select[data-bind]")) {
       return bindField(target);
     }
