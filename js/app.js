@@ -12,6 +12,7 @@
   const PROJECT_PREFIX = LEGACY_PROJECT_KEY + "|";
   const PROJECTS_INDEX_PREFIX = "pab.sites.projects.v1|";
   const MAX_PROJECTS = 10;
+  let pnbSelected = "";
 
   function currentLogin() {
     const user = window.PABAuth && window.PABAuth.currentUser
@@ -337,6 +338,8 @@
         nazwa: "",
         inwestor: "",
         inwestor_adres: "",
+        email: "",
+        telefon: "",
         adres: "",
         dzialki: "",
         obreb: "",
@@ -362,6 +365,7 @@
       pzt: {},
       pab: {},
       bioz: {},
+      pnb: {},
       dokumenty: [],
       zalaczniki: [],
       obiekty: [],
@@ -408,6 +412,7 @@
     if (!project.meta.motyw) project.meta.motyw = "motyw-1";
     if (!project.ogolne) project.ogolne = {};
     if (!Array.isArray(project.ogolne.projektanci)) project.ogolne.projektanci = [];
+    if (!project.pnb || typeof project.pnb !== "object") project.pnb = {};
     ["dokumenty", "zalaczniki", "obiekty", "bilans"].forEach(function (key) {
       if (!Array.isArray(project[key])) project[key] = [];
     });
@@ -661,6 +666,8 @@
     obiekty: "Obiekty",
     dokumenty: "Dokumenty",
     zalaczniki: "Załączniki",
+    pnb: "Materiały PnB",
+    "materialy-pnb": "Materiały PnB",
     "o-programie": "O programie",
     konto: "Panel konta",
   };
@@ -729,6 +736,7 @@
       card("bioz", "BIOZ", "Informacja i plan bezpieczeństwa – " + countRows("bioz") + " pól.", "dane/bioz") +
       card("bilans", "Bilans i obiekty", "Powierzchnie, wskaźniki i wykaz obiektów.", "bilans") +
       card("zal", "Załączniki", "Dokumenty i pliki dołączane do wniosku.", "zalaczniki") +
+      card("pnb", "Materiały PnB", "34 wzory PB do uzupełnienia i wygenerowania DOCX.", "pnb") +
       card("check", "Kontrola", "Sprawdź kompletność i spójność danych.", "kontrola") +
       card("preview", "Podgląd", "Zobacz gotową treść dokumentu.", "podglad") +
       "</section>" +
@@ -1070,6 +1078,164 @@
     );
   }
 
+  function currentPnb() {
+    const lib = window.PABPnb;
+    if (!lib) return null;
+    const list = lib.templates();
+    if (!list.length) return null;
+    const saved = project.meta && project.meta.pnbTemplate;
+    let tpl = lib.template(pnbSelected || saved) || list[0];
+    pnbSelected = tpl.id;
+    if (!project.meta) project.meta = {};
+    project.meta.pnbTemplate = tpl.id;
+    return tpl;
+  }
+
+  function viewPnb() {
+    const lib = window.PABPnb;
+    if (!lib || !lib.templates().length) {
+      return '<section class="panel"><h2>Materiały PnB</h2>' +
+        "<p>Indeks wzorów nie został wczytany. Uruchom ponownie stronę.</p></section>";
+    }
+    const tpl = currentPnb();
+    const options = lib.templates().map(function (item) {
+      const label = item.code ? item.code + " – " + item.title : item.title;
+      return '<option value="' + esc(item.id) + '"' + (item.id === tpl.id ? " selected" : "") + ">" +
+        esc(label.length > 92 ? label.slice(0, 89) + "…" : label) + "</option>";
+    }).join("");
+    const groups = [];
+    tpl.fields.forEach(function (field) {
+      const title = field.group || "Dane do uzupełnienia";
+      if (!groups.length || groups[groups.length - 1].title !== title) {
+        groups.push({ title: title, fields: [] });
+      }
+      groups[groups.length - 1].fields.push(field);
+    });
+    const fieldsHtml = groups.map(function (group) {
+      const controls = group.fields.map(function (field) {
+        const key = lib.storageKey(tpl, field);
+        if (field.kind === "checks") {
+          const selected = lib.value(project, tpl, field);
+          const boxes = (field.options || []).map(function (option) {
+            return '<label class="check-option"><input type="checkbox" ' +
+              'data-pnb-check="' + esc(key) + '" data-template="' + esc(tpl.id) + '" ' +
+              'data-field="' + esc(field.key) + '" value="' + esc(option) + '"' +
+              (selected.indexOf(option) >= 0 ? " checked" : "") + "><span>" + esc(option) + "</span></label>";
+          }).join("");
+          return '<div class="field wide"><span class="field-label">' + esc(field.label) + "</span>" +
+            '<div class="inline-controls">' + boxes + "</div></div>";
+        }
+        return '<label class="field"><span class="field-label">' + esc(field.label) + "</span>" +
+          '<input type="text" data-bind="pnb.' + esc(key) + '" value="' +
+          esc(lib.value(project, tpl, field)) + '"></label>';
+      }).join("");
+      return '<section class="panel"><h3>' + esc(group.title) + "</h3>" +
+        '<div class="grid">' + controls + "</div></section>";
+    }).join("");
+
+    return (
+      '<div class="page-head"><div><h1>Materiały PnB</h1>' +
+      "<p>34 urzędowe wzory do uzupełnienia danymi projektu i wygenerowania do Word lub PDF. " +
+      "Wartości zapisują się lokalnie w bieżącym projekcie.</p></div>" +
+      '<div class="head-actions">' +
+      '<select id="pnb-template" class="inline">' + options + "</select>" +
+      '<button class="btn small" data-act="pnb-fill" title="Uzupełnij puste pola z danych projektu">Uzupełnij z projektu</button>' +
+      '<button class="btn small" data-act="pnb-clear">Wyczyść pola</button>' +
+      "</div></div>" +
+      '<section class="panel"><h2>Dane kontaktowe do wzorów</h2>' +
+      '<div class="grid">' +
+      '<label class="field"><span class="field-label">E-mail</span>' +
+      '<input type="text" data-bind="ogolne.email" value="' + esc(getVal("ogolne", "email")) + '"></label>' +
+      '<label class="field"><span class="field-label">Telefon</span>' +
+      '<input type="text" data-bind="ogolne.telefon" value="' + esc(getVal("ogolne", "telefon")) + '"></label>' +
+      "</div></section>" +
+      '<section class="panel">' +
+      '<div class="panel-head"><div><h2>' + esc(tpl.title) + "</h2>" +
+      (tpl.code ? '<p class="small muted">Symbol: ' + esc(tpl.code) + "</p>" : "") + "</div>" +
+      '<div class="pay-doc-actions">' +
+      '<button class="btn small" data-act="pnb-docx">Word (DOCX)</button>' +
+      '<button class="btn small" data-act="pnb-pdf">PDF</button>' +
+      '<button class="btn small" data-act="pnb-preview">Odśwież podgląd</button>' +
+      '<a class="btn small" href="' + esc(lib.rawHref(tpl)) + '" download>Wzór DOCX</a>' +
+      "</div></div>" +
+      (tpl.basis ? '<p class="small">' + esc(tpl.basis) + "</p>" : "") +
+      '<p class="small muted">Wzór źródłowy: ' + esc(tpl.file) + " · wersja indeksu " +
+      esc(lib.version) + "</p>" +
+      "</section>" + fieldsHtml +
+      '<section class="panel"><h2>Podgląd dokumentu</h2>' +
+      '<div id="pnb-stage" class="preview-stage"><div class="panel"><p>Generuję podgląd…</p></div></div></section>'
+    );
+  }
+
+  function renderPnbPreview() {
+    const stage = $("#pnb-stage");
+    const tpl = currentPnb();
+    if (!stage || !tpl || !window.PABPnb) return;
+    try {
+      const doc = window.PABPnb.build(tpl.id, project);
+      window.PABTheme.use(doc, themeKey());
+      stage.innerHTML = '<div class="paper" style="' + window.PABTheme.style(themeKey()) + '">' +
+        window.PABRender.document(doc) + "</div>";
+    } catch (err) {
+      stage.innerHTML = '<div class="panel"><h2>Nie udało się wygenerować podglądu</h2><p>' +
+        esc(err.message || err) + "</p></div>";
+    }
+  }
+
+  function downloadPnbDocx() {
+    const tpl = currentPnb();
+    if (!tpl) return Promise.reject(new Error("Brak wybranego wzoru PnB."));
+    busyStart("Generuję DOCX…");
+    let filename = "";
+    try {
+      const doc = window.PABPnb.build(tpl.id, project);
+      filename = window.PABPnb.filename(tpl.id, project) + ".docx";
+      download(
+        window.PABDocx.build(doc, themeKey()),
+        filename,
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+      );
+    } catch (err) {
+      busyStop();
+      toast("Błąd generowania DOCX: " + (err.message || err), "err");
+      return Promise.reject(err);
+    }
+    busyStop();
+    toast("Pobrano " + filename, "ok");
+    return Promise.resolve(filename);
+  }
+
+  function downloadPnbPdf() {
+    const tpl = currentPnb();
+    if (!tpl) return Promise.reject(new Error("Brak wybranego wzoru PnB."));
+    if (!window.PABPdf || !window.PABPdf.generate) {
+      toast("Generator PDF nie został wczytany (js/pdf.js).", "err");
+      return Promise.reject(new Error("Brak generatora PDF."));
+    }
+    busyStart("Generuję PDF…");
+    let task;
+    try {
+      const doc = window.PABPnb.build(tpl.id, project);
+      window.PABTheme.use(doc, themeKey());
+      const filename = window.PABPnb.filename(tpl.id, project) + ".pdf";
+      task = window.PABPdf.generate(doc, themeKey()).then(function (bytes) {
+        download(bytes, filename, "application/pdf");
+        busyStop();
+        toast("Zapisano " + filename, "ok");
+        return filename;
+      });
+    } catch (err) {
+      busyStop();
+      toast("Błąd generowania PDF: " + (err.message || err), "err");
+      return Promise.reject(err);
+    }
+    return task.catch(function (err) {
+      busyStop();
+      toast("Błąd generowania PDF: " + (err.message || err), "err");
+      throw err;
+    });
+  }
+
   function viewPreview() {
     return (
       '<div class="page-head"><div><h1>Podgląd dokumentu</h1>' +
@@ -1090,34 +1256,6 @@
       '<button class="btn small" data-act="preview-docx" title="Pobierz edytowalny dokument Word">Word (DOCX)</button>' +
       "</div></div>" +
       '<div id="preview-stage" class="preview-stage"><div class="panel"><p>Wybierz dokument i poczekaj na wczytanie silnika…</p></div></div>'
-    );
-  }
-
-  function viewExport() {
-    return (
-      '<div class="page-head"><div><h1>Eksport dokumentacji</h1>' +
-      "<p>Eksport jest dostępny bez płatności. Pliki PDF i DOCX generuje ten sam silnik co podgląd.</p></div></div>" +
-      themePickerPanel() +
-      '<section class="panel">' +
-      '<h2>Dokumenty</h2>' +
-      '<div class="pay-list">' +
-      (F.dokumenty || [])
-        .map(function (pair) {
-          const kind = pair[0];
-          return (
-            '<div class="pay-doc">' +
-            '<div class="pay-doc-head"><strong>' + esc(pair[1]) + "</strong></div>" +
-            '<div class="pay-doc-actions">' +
-            '<button class="btn small" data-act="dl-docx" data-kind="' + esc(kind) + '">Word (DOCX)</button>' +
-            '<button class="btn small" data-act="dl-pdf" data-kind="' + esc(kind) + '">PDF</button>' +
-            "</div></div>"
-          );
-        })
-        .join("") +
-      "</div>" +
-      '<p class="small muted">PDF jest zapisywany bezpośrednio do folderu pobrań przeglądarki. ' +
-      "Numeracja stron jest dodawana także na okładce.</p>" +
-      "</section>"
     );
   }
 
@@ -1283,8 +1421,8 @@
     else if (head === "bilans" || head === "obiekty") html = viewBilans();
     else if (head === "dokumenty") html = viewDokumenty();
     else if (head === "zalaczniki" || head === "zal") html = viewZalaczniki();
+    else if (head === "pnb" || head === "materialy-pnb") html = viewPnb();
     else if (head === "podglad" || head === "preview") html = viewPreview();
-    else if (head === "eksport" || head === "export") html = viewExport();
     else if (head === "kontrola" || head === "check") html = viewCheck();
     else if (head === "o-programie") html = viewAbout();
     else if (head === "konto") html = viewAccount();
@@ -1294,6 +1432,7 @@
     renderSteps(head, parts[1]);
     document.title = (TITLES[head === "dane" ? parts[1] || "ogolne" : head] || "Start") + " – " + F.app.name;
 
+    if (head === "pnb" || head === "materialy-pnb") renderPnbPreview();
     if (head === "podglad" || head === "preview") initPreview();
     if (head === "kontrola" || head === "check") runCheck();
     applyPendingFocus();
@@ -1322,6 +1461,7 @@
           active === key ||
           (key === "bilans" && (head === "bilans" || head === "obiekty")) ||
           (key === "zal" && head === "zalaczniki") ||
+          (key === "pnb" && (head === "pnb" || head === "materialy-pnb")) ||
           (key === "preview" && head === "podglad") ||
           (key === "export" && head === "eksport") ||
           (key === "check" && head === "kontrola");
@@ -1918,6 +2058,20 @@
     saveProject();
   }
 
+  function bindPnbCheck(target) {
+    const key = target.getAttribute("data-pnb-check");
+    if (!key) return;
+    if (!project.pnb || typeof project.pnb !== "object") project.pnb = {};
+    const current = project.pnb[key];
+    const list = Array.isArray(current) ? current.slice() : [];
+    const value = target.value;
+    const index = list.indexOf(value);
+    if (target.checked && index < 0) list.push(value);
+    if (!target.checked && index >= 0) list.splice(index, 1);
+    project.pnb[key] = list;
+    saveProject();
+  }
+
   function bindRow(target) {
     const kind = target.getAttribute("data-row");
     const index = Number(target.getAttribute("data-index"));
@@ -2103,6 +2257,30 @@
       render();
       return;
     }
+    if (act === "pnb-fill") {
+      const tpl = currentPnb();
+      if (!tpl) return;
+      const count = window.PABPnb.fill(project, tpl.id);
+      saveProject(true);
+      render();
+      toast(count ? "Uzupełniono " + count + " pól z danych projektu." : "Brak pustych pól do uzupełnienia.");
+      return;
+    }
+    if (act === "pnb-clear") {
+      const tpl = currentPnb();
+      if (!tpl) return;
+      askConfirm("Wyczyścić wszystkie wprowadzone dane dla wzoru „" + tpl.title + "”?", "Wyczyść wzór").then(function (ok) {
+        if (!ok) return;
+        window.PABPnb.clear(project, tpl.id);
+        saveProject(true);
+        render();
+        toast("Pola wzoru zostały wyczyszczone.");
+      });
+      return;
+    }
+    if (act === "pnb-docx") return downloadPnbDocx().catch(function () {});
+    if (act === "pnb-pdf") return downloadPnbPdf().catch(function () {});
+    if (act === "pnb-preview") return renderPnbPreview();
     if (act === "preview-print") return downloadPdf(previewKind);
     if (act === "preview-docx") return downloadDocx(previewKind);
     if (act === "dl-pdf" || act === "dl-docx") {
@@ -2133,6 +2311,15 @@
   function onChange(event) {
     const target = event.target;
     if (target.id === "project-select") return openProject(target.value);
+    if (target.id === "pnb-template") {
+      pnbSelected = target.value;
+      if (!project.meta) project.meta = {};
+      project.meta.pnbTemplate = pnbSelected;
+      saveProject(true);
+      render();
+      return;
+    }
+    if (target.matches("[data-pnb-check]")) return bindPnbCheck(target);
     if (target.id === "theme-select") {
       bindField(target);
       saveProject(true);

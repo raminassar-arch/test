@@ -30,6 +30,7 @@ Hosting: GitHub Pages, gałąź `main`, katalog główny (`/`).
 | Motywy | `js\theme.js` | pięć wyglądów dokumentów, znak wodny, aliasy dawnych nazw |
 | Podgląd i wydruk | `js\render.js` | podgląd HTML oraz samodzielny dokument A4 do druku |
 | Eksport | `js\app.js`, `js\docx.js`, `js\pdf.js` | bezpośredni PDF (pdf-lib + fontkit, fonty DejaVu) i DOCX bez płatności, także dla kompletu dokumentacji |
+| Materiały PnB | `js\pnb.js`, `js\pnb-data.js`, `pnb\` | 34 wzory PB do wypełnienia i wygenerowania DOCX/PDF |
 | Konta | `accounts.json` | edytowalna lista użytkowników |
 | Ekran startowy | `js\auth.js` | logowanie przed uruchomieniem aplikacji |
 | Interfejs | `js\app.js`, `app.css`, `index.html` | routing, formularze, podgląd, eksport i kontrola |
@@ -224,8 +225,8 @@ Skrypt:
 * wypisuje liczbę pól, grup i wersję.
 
 Następnie **podnieś numer wersji w odnośnikach `?v=`** w `index.html`
-(`app.css?v=1.9.19`, `js\app.js?v=1.9.19`, …). Bez tego przeglądarki użytkowników
-mogą trzymać stare pliki z pamięci podręcznej. Wersja `1.9.19` oznacza wersję
+(`app.css?v=1.9.20`, `js\app.js?v=1.9.20`, …). Bez tego przeglądarki użytkowników
+mogą trzymać stare pliki z pamięci podręcznej. Wersja `1.9.20` oznacza wersję
 statyczną bez płatności, z bezpośrednim eksportem PDF/DOCX w *Podglądzie*
 (bez licencji i bez TXT). PDF jest budowany w przeglądarce przez `js\pdf.js`,
 bez okna druku.
@@ -260,9 +261,9 @@ porównania w przeglądarce – nie jest potrzebny do działania aplikacji.
 
 Wersja statyczna (GitHub Pages / Google Sites) **nie pobiera opłat**. Pliki
 PDF i DOCX są dostępne od razu w zakładce **Podgląd** – zarówno dla pojedynczego
-dokumentu, jak i dla całego kompletu. Dawny plik `js\payment.js` pozostaje w
-repozytorium wyłącznie jako archiwum i nie jest już ładowany przez `index.html`.
-Klucz `pab.sites.paid.v1` nie jest używany.
+dokumentu, jak i dla całego kompletu. Dawny plik `js\payment.js` oraz globalny
+obiekt `window.PABPayment` zostały usunięte. Klucz `pab.sites.paid.v1` nie jest
+używany.
 
 Wersja desktopowa (`dist\PAB-cyfrowa.exe`) i wersja web (`web\`) zachowują
 dotychczasową licencję kluczami `PAB-…` – zmiany nie dotyczą tych wersji.
@@ -300,7 +301,30 @@ są rozpoznawane jako aliasy, dzięki czemu starsze projekty nie tracą wyglądu
 Każdy DOCX (nagłówek VML) i każda strona wydruku/PDF zawierają dwulinijkowy znak
 wodny **„BIM ARCHITECTS & CONSULTANTS / WERSJA TESTOWA”**. Zmiana motywu nie
 zmienia treści dokumentów – `sites\parity_hash.py` nadal potwierdza identyczne
-akapity. Statyczna wersja używa cache-bustingu `?v=1.9.19`.
+akapity. Statyczna wersja używa cache-bustingu `?v=1.9.20`.
+
+---
+
+## Materiały PnB
+
+Zakładka **Materiały PnB** (`#/pnb`, alias `#/materialy-pnb`) udostępnia
+**34 wzory PB** z katalogu `PnB` jako formularze do uzupełnienia. Dla każdego
+wzoru zapisywane są wartości pól w bieżącym projekcie (klucze
+`pnb.<id wzoru>__<pole>`), a przycisk **„Uzupełnij z projektu"** wstawia dane
+wspólne: nazwę inwestycji, inwestora, adres, e-mail, telefon, działki, organ
+i projekt. Negatywnie zaznaczone pola wyboru można zmieniać w miejscu.
+
+Wszystkie wzory mają trzy wyjścia:
+
+* **Word (DOCX)** – plik tworzony przez ten sam zapis OOXML co pozostałe
+  dokumenty, z dwulinijkowym znakiem wodnym i numeracją „Strona X z Y”,
+  także na okładce;
+* **PDF** – bezpośredni zapis pdf-lib/fontkit, pełne polskie znaki;
+* **Wzór DOCX** – surowy plik źródłowy z katalogu `pnb\`.
+
+Indeks formularzy znajduje się w `js\pnb-data.js` (34 wzory, 1559 pól),
+a silnik w `js\pnb.js`. Wygenerowane pliki są samowystarczalne i nie wymagają
+dostępu do katalogu `PnB` poza momentem regeneracji paczki.
 
 ---
 
@@ -320,6 +344,8 @@ sites\
     manifest.json   sumy SHA-256 i wersja
   js\
     fields.js       wygenerowany opis pól formularza
+    pnb-data.js     indeks 34 wzorów PnB i 1559 pól
+    pnb.js          formularze i generowanie DOCX/PDF wzorów PnB
     zip.js          CRC32 i zapis ZIP (metoda „store”)
     docx.js         zapis OOXML (stylizacja jak w exporters.py)
     theme.js        motywy nr 1–5, znak wodny i aliasy
@@ -329,7 +355,8 @@ sites\
     auth.js         logowanie, rejestracja kont i zapis sesji w przeglądarce
     register.js     uruchomienie osobnej strony rejestracja.html
     app.js          interfejs: routing, formularze, podgląd i eksport bez płatności
-  build_site.py     regeneracja fields.js i kopii silnika
+  pnb\              34 surowe wzory DOCX do pobrania
+  build_site.py     regeneracja fields.js, indeksu PnB i kopii silnika
   parity_check.py   porównanie DOCX z wersją desktopową
   parity_dump.py    zrzut wzorca desktopowego do JSON
   check_zip.py      kontrola pobranej paczki ZIP

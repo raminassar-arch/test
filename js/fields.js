@@ -2,7 +2,7 @@
 window.PAB_FIELDS = {
  "app": {
   "name": "PAB cyfrowa",
-  "version": "1.5.2",
+  "version": "1.9.20",
   "author": "Rami Nassar",
   "year": "2026",
   "company": "BIM architects & consultants",
@@ -1318,6 +1318,11 @@ window.PAB_FIELDS = {
    "zal",
    "Załączniki",
    "Dokumenty i pliki do wniosku"
+  ],
+  [
+   "pnb",
+   "Materiały PnB",
+   "Wzory PB i oświadczenia do uzupełnienia"
   ],
   [
    "check",

@@ -5,5 +5,6 @@
   "word_import.py": "12f11f13942a37a1a4aa69302a92eb4cea9fa4764f0ea4fcd22fbb23507317c0",
   "pdf_import.py": "482b24b500a18e113a77b39d5881931762e01b9b3464784b76c75ff68ffcc06a"
  },
- "version": "1.5.2"
+ "version": "1.9.20",
+ "sourceVersion": "1.6.0"
 }
