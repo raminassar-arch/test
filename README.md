@@ -30,7 +30,7 @@ Hosting: GitHub Pages, gałąź `main`, katalog główny (`/`).
 | Motywy | `js\theme.js` | pięć wyglądów dokumentów, znak wodny, aliasy dawnych nazw |
 | Podgląd i wydruk | `js\render.js` | podgląd HTML oraz samodzielny dokument A4 do druku |
 | Eksport | `js\app.js`, `js\docx.js`, `js\pdf.js` | bezpośredni PDF (pdf-lib + fontkit, fonty DejaVu) i DOCX bez płatności, także dla kompletu dokumentacji |
-| Materiały PnB | `js\pnb.js`, `js\pnb-data.js`, `pnb\` | 34 wzory PB do wypełnienia i wygenerowania DOCX/PDF |
+| Formularze PnB | `js\pnb.js`, `js\pnb-data.js`, `pnb\` | 34 wzory PB do wypełnienia i wygenerowania DOCX/PDF |
 | Konta | `accounts.json` | edytowalna lista użytkowników |
 | Ekran startowy | `js\auth.js` | logowanie przed uruchomieniem aplikacji |
 | Interfejs | `js\app.js`, `app.css`, `index.html` | routing, formularze, podgląd, eksport i kontrola |
@@ -235,11 +235,11 @@ Skrypt:
 * wypisuje liczbę pól, grup i wersję.
 
 Następnie **podnieś token w odnośnikach `?v=`** w `index.html`
-(`app.css?v=1.9.20-4`, `js\app.js?v=1.9.20-4`, …). Bez tego przeglądarki użytkowników
+(`app.css?v=1.9.20-5`, `js\app.js?v=1.9.20-5`, …). Bez tego przeglądarki użytkowników
 mogą trzymać stare pliki z pamięci podręcznej. Wersja `1.9.20` oznacza wersję
 statyczną bez płatności, z bezpośrednim eksportem PDF/DOCX w *Podglądzie*
 (bez licencji i bez TXT). PDF jest budowany w przeglądarce przez `js\pdf.js`,
-bez okna druku. Token `-4` oznacza wyłącznie odświeżenie pamięci podręcznej
+bez okna druku. Token `-5` oznacza wyłącznie odświeżenie pamięci podręcznej
 po zmianach interfejsu – numer wersji programu pozostaje `1.9.20`.
 
 ---
@@ -312,13 +312,13 @@ są rozpoznawane jako aliasy, dzięki czemu starsze projekty nie tracą wyglądu
 Każdy DOCX (nagłówek VML) i każda strona wydruku/PDF zawierają dwulinijkowy znak
 wodny **„BIM ARCHITECTS & CONSULTANTS / WERSJA TESTOWA”**. Zmiana motywu nie
 zmienia treści dokumentów – `sites\parity_hash.py` nadal potwierdza identyczne
-akapity. Statyczna wersja używa cache-bustingu `?v=1.9.20-4`.
+akapity. Statyczna wersja używa cache-bustingu `?v=1.9.20-5`.
 
 ---
 
-## Materiały PnB
+## Formularze PnB
 
-Zakładka **Materiały PnB** (`#/pnb`, alias `#/materialy-pnb`) udostępnia
+Zakładka **Formularze PnB** (`#/pnb`, alias `#/materialy-pnb`) udostępnia
 **34 wzory PB** z katalogu `PnB` jako formularze do uzupełnienia. Dla każdego
 wzoru zapisywane są wartości pól w bieżącym projekcie (klucze
 `pnb.<id wzoru>__<pole>`), a przycisk **„Uzupełnij z projektu"** wstawia dane
@@ -337,7 +337,7 @@ Wszystkie wzory mają dwa wyjścia, dostępne w sekcji „Podgląd dokumentu”:
 
 Lista wzorów jest sortowana alfabetycznie (A–Z) według widocznej etykiety.
 Wyszukiwarka w nagłówku (**„Szukaj w całym programie…”**) obejmuje również
-wzory i pola PnB: po wybraniu wyniku program otwiera zakładkę *Materiały PnB*,
+wzory i pola PnB: po wybraniu wyniku program otwiera zakładkę *Formularze PnB*,
 ustawia wskazany wzór i fokusuje pole lub wiersz. Nie ma osobnego pola
 wyszukiwania wewnątrz zakładki PnB.
 

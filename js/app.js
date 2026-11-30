@@ -668,8 +668,8 @@
     obiekty: "Obiekty",
     dokumenty: "Dokumenty",
     zalaczniki: "Załączniki",
-    pnb: "Materiały PnB",
-    "materialy-pnb": "Materiały PnB",
+    pnb: "Formularze PnB",
+    "materialy-pnb": "Formularze PnB",
     "o-programie": "O programie",
     konto: "Panel konta",
   };
@@ -718,7 +718,7 @@
       ["bilans", "Bilans terenu i obiekty", "Powierzchnie, wskaźniki, obiekty na działce"],
       ["dokumenty", "Dokumenty do wniosku", "Wymagane dokumenty i ich status"],
       ["zalaczniki", "Załączniki", "Mapa, MPZP, wypisy i inne załączniki"],
-      ["pnb", "Materiały PnB", "34 wzory PB do wypełnienia i wygenerowania DOCX/PDF"],
+      ["pnb", "Formularze PnB", "34 wzory PB do wypełnienia i wygenerowania DOCX/PDF"],
       ["kontrola", "Kontrola dokumentacji", "Błędy, uwagi i informacje o danych"],
       ["podglad", "Podgląd dokumentu", "Treść dokumentów, motyw, Word i PDF"],
       ["konto", "Panel konta", "Projekty i ustawienia konta"],
@@ -1024,7 +1024,7 @@
       card("bioz", "BIOZ", "Informacja i plan bezpieczeństwa – " + countRows("bioz") + " pól.", "dane/bioz") +
       card("bilans", "Bilans i obiekty", "Powierzchnie, wskaźniki i wykaz obiektów.", "bilans") +
       card("zal", "Załączniki", "Dokumenty i pliki dołączane do wniosku.", "zalaczniki") +
-      card("pnb", "Materiały PnB", "34 wzory PB do uzupełnienia i wygenerowania DOCX.", "pnb") +
+      card("pnb", "Formularze PnB", "34 wzory PB do uzupełnienia i wygenerowania DOCX.", "pnb") +
       card("check", "Kontrola", "Sprawdź kompletność i spójność danych.", "kontrola") +
       card("preview", "Podgląd", "Zobacz gotową treść dokumentu.", "podglad") +
       "</section>" +
@@ -1413,7 +1413,7 @@
   function viewPnb() {
     const lib = window.PABPnb;
     if (!lib || !lib.templates().length) {
-      return '<section class="panel"><h2>Materiały PnB</h2>' +
+      return '<section class="panel"><h2>Formularze PnB</h2>' +
         "<p>Indeks wzorów nie został wczytany. Uruchom ponownie stronę.</p></section>";
     }
     const tpl = currentPnb();
@@ -1449,7 +1449,7 @@
     }).join("");
 
     return (
-      '<div class="page-head"><div><h1>Materiały PnB</h1>' +
+      '<div class="page-head"><div><h1>Formularze PnB</h1>' +
       "<p>34 urzędowe wzory do uzupełnienia danymi projektu i wygenerowania do Word lub PDF. " +
       "Wartości zapisują się lokalnie w bieżącym projekcie.</p></div>" +
       '<div class="head-actions">' +

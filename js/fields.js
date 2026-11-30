@@ -1321,7 +1321,7 @@ window.PAB_FIELDS = {
   ],
   [
    "pnb",
-   "Materiały PnB",
+   "Formularze PnB",
    "Wzory PB i oświadczenia do uzupełnienia"
   ],
   [
