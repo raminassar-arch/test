@@ -544,6 +544,42 @@ tr.issue-focus { background: var(--gold-pale); }
   line-height: var(--pab-leading, 1.35);
 }
 
+.pnb-paper {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: var(--shadow);
+  padding: 20mm 25mm 20mm;
+  max-width: 210mm;
+  margin: 0 auto;
+  color: var(--pab-ink, #111);
+  font-family: Arial, "DejaVu Sans", sans-serif;
+  font-size: 10pt;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  position: relative;
+  overflow: hidden;
+}
+.pnb-paper::before {
+  content: "BIM ARCHITECTS & CONSULTANTS\A WERSJA TESTOWA";
+  white-space: pre;
+  position: absolute;
+  top: 46%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-32deg);
+  color: var(--pab-watermark, #1f3864);
+  opacity: 0.09;
+  font-size: 22pt;
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+}
+.pnb-paper p, .pnb-paper table { position: relative; z-index: 1; }
+.pnb-paper p { margin: 0 0 3mm; }
+.pnb-paper table.pnb-preview-table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; }
+.pnb-paper table.pnb-preview-table td { border: 0.5pt solid #8c8c8c; padding: 1mm 1.4mm; vertical-align: top; }
+.pnb-paper table.pnb-preview-table p { margin: 0; }
+
 .paper .doc-watermark {
   position: absolute;
   top: 50%;

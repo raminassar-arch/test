@@ -17,7 +17,6 @@
   const PAGE_W = 595.28;   // A4
   const PAGE_H = 841.89;
   const MARGIN = { left: 70.9, right: 56.7, top: 68, bottom: 56.7 };
-  const USABLE = PAGE_W - MARGIN.left - MARGIN.right;
 
   let cached = null;
 
@@ -110,7 +109,23 @@
     this.libs = libs;
     this.theme = theme;
     this.pages = [];
+    this.M = { left: MARGIN.left, right: MARGIN.right, top: MARGIN.top, bottom: MARGIN.bottom };
+    this.footerY = 28;
   }
+
+  Layout.prototype.usable = function () {
+    return PAGE_W - this.M.left - this.M.right;
+  };
+
+  Layout.prototype.setMargins = function (margins, footerY) {
+    if (!margins) return;
+    ["left", "right", "top", "bottom"].forEach(function (key) {
+      const value = Number(margins[key]);
+      if (isFinite(value) && value >= 0) this.M[key] = value;
+    }, this);
+    if (isFinite(Number(footerY)) && Number(footerY) > 0) this.footerY = Number(footerY);
+    this.y = PAGE_H - this.M.top;
+  };
 
   Layout.prototype.start = async function () {
     // PDFDocument.create() w pdf-lib 1.17.1 zwraca Promise.
@@ -128,7 +143,7 @@
     const page = this.pdf.addPage([PAGE_W, PAGE_H]);
     this.page = page;
     this.pages.push(page);
-    this.y = PAGE_H - MARGIN.top;
+    this.y = PAGE_H - this.M.top;
     this.watermark(page);
     return page;
   };
@@ -156,7 +171,7 @@
   };
 
   Layout.prototype.ensure = function (height) {
-    if (this.y - height < MARGIN.bottom) this.newPage();
+    if (this.y - height < this.M.bottom) this.newPage();
   };
 
   Layout.prototype.line = function (text, options) {
@@ -166,7 +181,7 @@
     const leading = options.leading || size * 1.45;
     this.ensure(leading);
     this.page.drawText(String(text || ""), {
-      x: options.x === undefined ? MARGIN.left : options.x,
+      x: options.x === undefined ? this.M.left : options.x,
       y: this.y,
       size: size,
       font: font,
@@ -180,8 +195,8 @@
     const font = opts.bold ? this.fonts.bold : this.fonts.regular;
     const size = opts.size || 10.5;
     const leading = size * 1.45;
-    const x = opts.indent || MARGIN.left;
-    wrap(text, font, size, PAGE_W - MARGIN.right - x).forEach(function (part) {
+    const x = opts.indent || this.M.left;
+    wrap(text, font, size, PAGE_W - this.M.right - x).forEach(function (part) {
       opts.bold = opts.bold; // zachowaj styl kolejnych wierszy
       this.line(part, {
         x: x,
@@ -206,8 +221,8 @@
     if (h1 && this.theme.docx.h1RuleSize) {
       this.ensure(3);
       this.page.drawLine({
-        start: { x: MARGIN.left, y: this.y + 4 },
-        end: { x: PAGE_W - MARGIN.right, y: this.y + 4 },
+        start: { x: this.M.left, y: this.y + 4 },
+        end: { x: PAGE_W - this.M.right, y: this.y + 4 },
         thickness: 0.7,
         color: rgbOf(this.libs, this.theme.softRule),
       });
@@ -221,7 +236,7 @@
     const ratios = (block.widths || head.map(function () { return 1; }))
       .map(function (value) { return Number(value) || 1; });
     const total = ratios.reduce(function (a, b) { return a + b; }, 0) || 1;
-    const widths = ratios.map(function (value) { return USABLE * value / total; });
+    const widths = ratios.map(function (value) { return this.usable() * value / total; }, this);
     const size = 8.5;
     const leading = 11;
 
@@ -238,7 +253,7 @@
 
     function drawRow(self, data, height, isHead) {
       self.ensure(height + 3);
-      let x = MARGIN.left;
+      let x = self.M.left;
       const top = self.y;
       data.forEach(function (lines, index) {
         const width = widths[index] || 0;
@@ -271,7 +286,7 @@
       const height = Math.max.apply(null, row.map(function (lines) {
         return lines.length * leading + 8;
       }).concat([18]));
-      if (this.y - height < MARGIN.bottom) {
+      if (this.y - height < this.M.bottom) {
         this.newPage();
         if (head.length) drawRow(this, header, headerHeight, true);
       }
@@ -286,14 +301,14 @@
   Layout.prototype.note = function (text) {
     const size = 9;
     const leading = 12;
-    const lines = wrap(text, this.fonts.regular, size, USABLE - 18);
+    const lines = wrap(text, this.fonts.regular, size, this.usable() - 18);
     const height = lines.length * leading + 14;
     this.ensure(height + 6);
     const top = this.y;
     this.page.drawRectangle({
-      x: MARGIN.left,
+      x: this.M.left,
       y: top - height,
-      width: USABLE,
+      width: this.usable(),
       height: height,
       color: rgbOf(this.libs, this.theme.noteFill),
       borderColor: rgbOf(this.libs, this.theme.noteRule),
@@ -301,7 +316,7 @@
     });
     lines.forEach(function (line, index) {
       this.page.drawText(line, {
-        x: MARGIN.left + 9,
+        x: this.M.left + 9,
         y: top - 8 - size - index * leading,
         size: size,
         font: this.fonts.regular,
@@ -386,7 +401,7 @@
         (block.items || []).forEach(function (item, itemIndex) {
           const marker = kind === "ul" ? "• " : (itemIndex + 1) + ". ";
           layout.paragraph(marker + item, {
-            indent: MARGIN.left + 8,
+            indent: layout.M.left + 8,
             after: 2,
           });
         });
@@ -402,7 +417,7 @@
           const size = 10;
           const width = font.widthOfTextAtSize(String(line), size);
           layout.line(String(line), {
-            x: Math.max(MARGIN.left, PAGE_W - MARGIN.right - width),
+            x: Math.max(layout.M.left, PAGE_W - layout.M.right - width),
             size: size,
             leading: 15,
           });
@@ -413,6 +428,243 @@
       }
     });
     return index;
+  }
+
+  // --- odwzorowanie surowego wzoru DOCX -----------------------------------
+
+  const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+
+  function tag(node, local) {
+    return !!node && node.namespaceURI === W_NS && node.localName === local;
+  }
+
+  function kids(node, local) {
+    if (!node) return [];
+    return Array.prototype.filter.call(node.children, function (child) {
+      return tag(child, local);
+    });
+  }
+
+  function first(node, local) {
+    return kids(node, local)[0] || null;
+  }
+
+  function wval(node, name) {
+    return node ? node.getAttributeNS(W_NS, name) : null;
+  }
+
+  function onOff(node) {
+    if (!node) return false;
+    const value = wval(node, "val");
+    return value === null || !/^(0|false|off)$/i.test(value);
+  }
+
+  function twip(value) {
+    const number = Number(value);
+    return isFinite(number) ? number / 20 : 0;
+  }
+
+  function styleOf(rPr) {
+    if (!rPr) return {};
+    const size = first(rPr, "sz");
+    const color = first(rPr, "color");
+    return {
+      bold: onOff(first(rPr, "b")),
+      italic: onOff(first(rPr, "i")),
+      size: size ? Number(wval(size, "val")) / 2 : 0,
+      color: color ? "#" + String(wval(color, "val") || "000000").replace(/^#/, "") : "",
+    };
+  }
+
+  function runText(run) {
+    const out = [];
+    function walk(node) {
+      Array.prototype.forEach.call(node.childNodes, function (child) {
+        if (child.nodeType === 3) return;
+        if (tag(child, "t")) out.push(child.textContent || "");
+        else if (tag(child, "tab")) out.push("    ");
+        else if (tag(child, "br") || tag(child, "cr")) out.push("\n");
+        else if (tag(child, "rPr") || tag(child, "pPr") || tag(child, "pict")) return;
+        else walk(child);
+      });
+    }
+    walk(run);
+    return out.join("").replace(/\r/g, "");
+  }
+
+  function paragraphRuns(p, inherited) {
+    const runs = [];
+    function walk(node, style) {
+      Array.prototype.forEach.call(node.childNodes, function (child) {
+        if (child.nodeType !== 1) return;
+        if (tag(child, "r")) {
+          const merged = Object.assign({}, style, styleOf(first(child, "rPr")));
+          runs.push({ text: runText(child), style: merged });
+        } else if (tag(child, "pPr")) {
+          return;
+        } else if (
+          tag(child, "sdt") || tag(child, "hyperlink") ||
+          tag(child, "smartTag") || tag(child, "ins")
+        ) {
+          walk(child, style);
+        }
+      });
+    }
+    walk(p, inherited || {});
+    return runs.filter(function (run) { return run.text; });
+  }
+
+  function paragraphInfo(p) {
+    const pPr = first(p, "pPr");
+    const spacing = first(pPr, "spacing");
+    const indent = first(pPr, "ind");
+    const align = first(pPr, "jc");
+    const line = spacing ? Number(wval(spacing, "line")) : 0;
+    return {
+      align: align ? wval(align, "val") : "left",
+      before: spacing ? twip(wval(spacing, "before")) : 0,
+      after: spacing ? twip(wval(spacing, "after")) : 0,
+      left: indent ? twip(wval(indent, "left")) : 0,
+      line: isFinite(line) ? line : 0,
+      exact: spacing ? wval(spacing, "lineRule") === "exact" : false,
+      base: styleOf(first(pPr, "rPr")),
+    };
+  }
+
+  function drawDocxRuns(layout, runs, info) {
+    const fonts = layout.fonts;
+    const usable = layout.usable();
+    let total = 0;
+    runs.forEach(function (run) {
+      const font = run.style.bold ? fonts.bold : fonts.regular;
+      const size = run.style.size || 10;
+      total += font.widthOfTextAtSize(run.text.replace(/[\r\n\t]/g, " "), size);
+    });
+    let x = layout.M.left + (info.left || 0);
+    if (total < usable) {
+      if (info.align === "center") x = layout.M.left + (usable - total) / 2;
+      else if (info.align === "right") x = PAGE_W - layout.M.right - total;
+    }
+    let y = layout.y;
+    let lineHeight = 0;
+
+    function nextLine() {
+      y -= lineHeight || 15;
+      x = layout.M.left + (info.left || 0);
+      lineHeight = 0;
+    }
+
+    runs.forEach(function (run) {
+      const font = run.style.bold ? fonts.bold : fonts.regular;
+      const size = run.style.size || 10;
+      const leading = info.exact && info.line
+        ? Math.max(6, info.line / 20)
+        : (info.line ? size * (info.line / 240) : size * 1.45);
+      const color = rgbOf(layout.libs, run.style.color || layout.theme.ink);
+      const clean = run.text.replace(/\r/g, "").replace(/\t/g, "    ");
+      clean.split("\n").forEach(function (segment, segmentIndex) {
+        if (segmentIndex) nextLine();
+        const maxWidth = Math.max(20, PAGE_W - layout.M.right - x);
+        const lines = wrap(segment, font, size, maxWidth);
+        lines.forEach(function (line, lineIndex) {
+          if (lineIndex) nextLine();
+          if (y - leading < layout.M.bottom) {
+            layout.newPage();
+            x = layout.M.left + (info.left || 0);
+            y = layout.y;
+          }
+          if (line) {
+            layout.page.drawText(line, { x: x, y: y, size: size, font: font, color: color });
+            x += font.widthOfTextAtSize(line, size);
+            lineHeight = Math.max(lineHeight, leading);
+          }
+        });
+      });
+    });
+    layout.y = y - lineHeight;
+  }
+
+  function drawDocxParagraph(layout, p) {
+    const info = paragraphInfo(p);
+    const runs = paragraphRuns(p, info.base);
+    if (!runs.length) return;
+    layout.y -= info.before;
+    drawDocxRuns(layout, runs, info);
+    layout.y -= info.after;
+    const pageBreak = Array.prototype.some.call(p.getElementsByTagNameNS(W_NS, "br"), function (node) {
+      return wval(node, "type") === "page";
+    });
+    if (pageBreak) layout.newPage();
+  }
+
+  function drawDocxTable(layout, table) {
+    const grid = first(table, "tblGrid");
+    let widths = kids(grid, "gridCol").map(function (col) { return twip(wval(col, "w")); });
+    const rows = kids(table, "tr").map(function (row) {
+      return kids(row, "tc").map(function (cell) {
+        return Array.prototype.map.call(cell.getElementsByTagNameNS(W_NS, "p"), function (p) {
+          return paragraphRuns(p, {}).map(function (run) { return run.text; })
+            .join("").replace(/\s+/g, " ").trim();
+        }).filter(Boolean).join(" ");
+      });
+    });
+    if (!rows.length) return;
+    if (!widths.length || widths.length !== rows[0].length) {
+      widths = rows[0].map(function () { return layout.usable() / rows[0].length; });
+    }
+    const total = widths.reduce(function (sum, value) { return sum + (value || 1); }, 0) || 1;
+    layout.table({
+      head: [],
+      rows: rows,
+      widths: widths.map(function (value) { return (value || 1) / total; }),
+      cellAlign: "left",
+    });
+  }
+
+  function drawDocxNodes(layout, nodes) {
+    Array.prototype.forEach.call(nodes, function (node) {
+      if (tag(node, "p")) {
+        drawDocxParagraph(layout, node);
+      } else if (tag(node, "tbl")) {
+        drawDocxTable(layout, node);
+      } else if (tag(node, "sdt")) {
+        const content = first(node, "sdtContent");
+        if (content) drawDocxNodes(layout, content.children);
+      }
+    });
+  }
+
+  async function generateFromDocx(xml, themeKey) {
+    const libs = await loadLibs();
+    const theme = window.PABTheme.get(themeKey === undefined || themeKey === null ? "motyw-1" : themeKey);
+    const layout = new Layout(libs, theme);
+    await layout.start();
+    const parsed = new DOMParser().parseFromString(xml, "application/xml");
+    const body = parsed.getElementsByTagNameNS(W_NS, "body")[0] || parsed.documentElement;
+    const section = first(body, "sectPr") || parsed.getElementsByTagNameNS(W_NS, "sectPr")[0];
+    const margins = first(section, "pgMar");
+    if (margins) {
+      layout.setMargins({
+        left: twip(wval(margins, "left")),
+        right: twip(wval(margins, "right")),
+        top: twip(wval(margins, "top")),
+        bottom: twip(wval(margins, "bottom")),
+      }, twip(wval(margins, "footer")) || 28);
+    }
+    drawDocxNodes(layout, body.children);
+    const total = layout.pages.length;
+    layout.pages.forEach(function (page, index) {
+      const text = "Strona " + (index + 1) + " z " + total;
+      const width = layout.fonts.regular.widthOfTextAtSize(text, 8);
+      page.drawText(text, {
+        x: (PAGE_W - width) / 2,
+        y: layout.footerY,
+        size: 8,
+        font: layout.fonts.regular,
+        color: rgbOf(libs, theme.muted),
+      });
+    });
+    return layout.pdf.save();
   }
 
   async function generate(doc, themeKey) {
@@ -433,7 +685,7 @@
       const width = fonts.regular.widthOfTextAtSize(text, 8);
       page.drawText(text, {
         x: (PAGE_W - width) / 2,
-        y: 28,
+        y: layout.footerY,
         size: 8,
         font: fonts.regular,
         color: rgbOf(libs, theme.muted),
@@ -444,6 +696,7 @@
 
   window.PABPdf = {
     generate: generate,
+    generateFromDocx: generateFromDocx,
     version: "1.9.20",
   };
 })();

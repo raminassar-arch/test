@@ -214,6 +214,206 @@
     return "pnb/" + encodeURIComponent(tpl.file);
   }
 
+  // --- generowanie na bazie surowego wzoru DOCX ----------------------------
+
+  const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+  const XML_NS = "http://www.w3.org/XML/1998/namespace";
+  const ENTRY_CACHE = {};
+
+  function entriesClone(entries) {
+    return entries.map(function (entry) {
+      return { name: entry.name, data: entry.data.slice() };
+    });
+  }
+
+  function findEntry(entries, name) {
+    return entries.find(function (entry) { return entry.name === name; }) || null;
+  }
+
+  function entryText(entry) {
+    return entry ? new TextDecoder().decode(entry.data) : "";
+  }
+
+  async function rawEntries(tpl) {
+    if (ENTRY_CACHE[tpl.file]) return entriesClone(ENTRY_CACHE[tpl.file]);
+    const response = await fetch(rawHref(tpl));
+    if (!response.ok) {
+      throw new Error("Nie można wczytać wzoru " + tpl.file + " (HTTP " + response.status + ").");
+    }
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const entries = await window.PABZip.unzip(bytes);
+    if (!findEntry(entries, "word/document.xml")) {
+      throw new Error("Wzór " + tpl.file + " nie zawiera word/document.xml.");
+    }
+    ENTRY_CACHE[tpl.file] = entries;
+    return entriesClone(entries);
+  }
+
+  function isWord(node, local) {
+    return !!node && node.namespaceURI === W && node.localName === local;
+  }
+
+  function textNodes(paragraph) {
+    return Array.prototype.slice.call(paragraph.getElementsByTagNameNS(W, "t"));
+  }
+
+  function addValueRun(textNode, textValue) {
+    const run = textNode.parentNode;
+    if (!run || !isWord(run, "r") || !run.parentNode) return false;
+    const doc = run.ownerDocument;
+    const copy = run.cloneNode(false);
+    Array.prototype.forEach.call(run.children, function (child) {
+      if (isWord(child, "rPr")) copy.appendChild(child.cloneNode(true));
+    });
+    const valueNode = doc.createElementNS(W, "t");
+    valueNode.setAttributeNS(XML_NS, "space", "preserve");
+    valueNode.textContent = String(textValue);
+    copy.appendChild(valueNode);
+    run.parentNode.insertBefore(copy, run.nextSibling);
+    return true;
+  }
+
+  function patchText(paragraph, anchor, textValue) {
+    const nodes = textNodes(paragraph);
+    if (!nodes.length) return;
+    const needle = String(anchor.label || "") + ":";
+    const full = nodes.map(function (node) { return node.textContent || ""; }).join("");
+    let start = -1;
+    let from = 0;
+    for (let count = 0; count < (anchor.n || 1); count++) {
+      const found = full.indexOf(needle, from);
+      if (found < 0) return;
+      start = found;
+      from = found + needle.length;
+    }
+    const end = start + needle.length;
+    let position = 0;
+    for (let index = 0; index < nodes.length; index++) {
+      const length = (nodes[index].textContent || "").length;
+      if (end <= position + length) {
+        addValueRun(nodes[index], textValue);
+        return;
+      }
+      position += length;
+    }
+    addValueRun(nodes[nodes.length - 1], textValue);
+  }
+
+  function patchChecks(paragraph, options, selected) {
+    const boxes = [];
+    textNodes(paragraph).forEach(function (node) {
+      const text = node.textContent || "";
+      for (let index = 0; index < text.length; index++) {
+        if (text[index] === "☐") boxes.push({ node: node, index: index });
+      }
+    });
+    (options || []).forEach(function (option, index) {
+      if ((selected || []).indexOf(option) < 0) return;
+      const box = boxes[index];
+      if (!box) return;
+      const chars = (box.node.textContent || "").split("");
+      chars[box.index] = "☒";
+      box.node.textContent = chars.join("");
+    });
+  }
+
+  function patchDocument(xml, tpl, project) {
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const paragraphs = Array.prototype.slice.call(doc.getElementsByTagNameNS(W, "p"));
+    tpl.fields.forEach(function (field) {
+      const anchor = field.anchor;
+      if (!anchor) return;
+      const paragraph = paragraphs[anchor.p];
+      if (!paragraph) return;
+      const current = value(project, tpl, field);
+      if (field.kind === "checks") {
+        patchChecks(paragraph, field.options, Array.isArray(current) ? current : []);
+        return;
+      }
+      const textValue = String(current === undefined || current === null ? "" : current);
+      if (!textValue.trim()) return;
+      patchText(paragraph, anchor, textValue);
+    });
+    // XMLSerializer zwraca już deklarację XML – dodanie drugiej uszkodziłoby plik.
+    return new XMLSerializer().serializeToString(doc);
+  }
+
+  async function prepareEntries(tpl, project, themeKey) {
+    if (!tpl) throw new Error("Nie znaleziono wzoru PnB.");
+    fill(project, tpl.id);
+    const entries = await rawEntries(tpl);
+    const documentEntry = findEntry(entries, "word/document.xml");
+    documentEntry.data = window.PABZip.utf8(patchDocument(entryText(documentEntry), tpl, project));
+    window.PABDocx.decorateTemplate(entries, { motyw: themeKey });
+    return entries;
+  }
+
+  async function generateDocx(id, project, themeKey) {
+    const tpl = template(id);
+    const entries = await prepareEntries(tpl, project, themeKey);
+    return window.PABZip.zip(entries);
+  }
+
+  async function generatePdf(id, project, themeKey) {
+    const tpl = template(id);
+    if (!window.PABPdf || !window.PABPdf.generateFromDocx) {
+      throw new Error("Generator PDF nie został wczytany (js/pdf.js).");
+    }
+    const entries = await prepareEntries(tpl, project, themeKey);
+    return window.PABPdf.generateFromDocx(entryText(findEntry(entries, "word/document.xml")), themeKey);
+  }
+
+  function paragraphPreview(p) {
+    const align = p.getElementsByTagNameNS(W, "jc")[0];
+    const value = align ? align.getAttributeNS(W, "val") : "left";
+    const direction = value === "center" || value === "right" ? value : "left";
+    const runs = Array.prototype.map.call(p.getElementsByTagNameNS(W, "r"), function (run) {
+      const text = Array.prototype.map.call(run.getElementsByTagNameNS(W, "t"), function (node) {
+        return node.textContent || "";
+      }).join("");
+      const bold = run.getElementsByTagNameNS(W, "b").length ? "font-weight:700;" : "";
+      return '<span style="' + bold + '">' + esc(text) + "</span>";
+    }).join("");
+    return '<p style="text-align:' + direction + '">' + (runs || "&nbsp;") + "</p>";
+  }
+
+  function tablePreview(table) {
+    const rows = Array.prototype.map.call(table.getElementsByTagNameNS(W, "tr"), function (row) {
+      const cells = Array.prototype.map.call(row.getElementsByTagNameNS(W, "tc"), function (cell) {
+        const paragraphs = Array.prototype.map.call(cell.getElementsByTagNameNS(W, "p"), paragraphPreview).join("");
+        return "<td>" + (paragraphs || "&nbsp;") + "</td>";
+      }).join("");
+      return "<tr>" + cells + "</tr>";
+    }).join("");
+    return '<table class="pnb-preview-table"><tbody>' + rows + "</tbody></table>";
+  }
+
+  function previewFromXml(xml) {
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const body = doc.getElementsByTagNameNS(W, "body")[0] || doc.documentElement;
+    const html = Array.prototype.map.call(body.children, function (node) {
+      if (isWord(node, "p")) return paragraphPreview(node);
+      if (isWord(node, "tbl")) return tablePreview(node);
+      if (isWord(node, "sdt")) {
+        const content = node.getElementsByTagNameNS(W, "sdtContent")[0];
+        if (!content) return "";
+        return Array.prototype.map.call(content.children, function (child) {
+          if (isWord(child, "p")) return paragraphPreview(child);
+          if (isWord(child, "tbl")) return tablePreview(child);
+          return "";
+        }).join("");
+      }
+      return "";
+    }).join("");
+    return '<div class="pnb-paper">' + html + "</div>";
+  }
+
+  async function preview(id, project, themeKey) {
+    const tpl = template(id);
+    const entries = await prepareEntries(tpl, project, themeKey);
+    return previewFromXml(entryText(findEntry(entries, "word/document.xml")));
+  }
+
   window.PABPnb = {
     version: DATA.version,
     templates: templates,
@@ -226,6 +426,9 @@
     build: build,
     filename: filename,
     rawHref: rawHref,
+    generateDocx: generateDocx,
+    generatePdf: generatePdf,
+    preview: preview,
     esc: esc,
   };
 })();

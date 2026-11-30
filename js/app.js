@@ -1078,10 +1078,19 @@
     );
   }
 
+  function sortedPnbTemplates() {
+    const lib = window.PABPnb;
+    if (!lib) return [];
+    return lib.templates().slice().sort(function (a, b) {
+      const label = function (item) { return item.code ? item.code + " – " + item.title : item.title; };
+      return label(a).localeCompare(label(b), "pl", { sensitivity: "base", numeric: true });
+    });
+  }
+
   function currentPnb() {
     const lib = window.PABPnb;
     if (!lib) return null;
-    const list = lib.templates();
+    const list = sortedPnbTemplates();
     if (!list.length) return null;
     const saved = project.meta && project.meta.pnbTemplate;
     let tpl = lib.template(pnbSelected || saved) || list[0];
@@ -1098,7 +1107,7 @@
         "<p>Indeks wzorów nie został wczytany. Uruchom ponownie stronę.</p></section>";
     }
     const tpl = currentPnb();
-    const options = lib.templates().map(function (item) {
+    const options = sortedPnbTemplates().map(function (item) {
       const label = item.code ? item.code + " – " + item.title : item.title;
       return '<option value="' + esc(item.id) + '"' + (item.id === tpl.id ? " selected" : "") + ">" +
         esc(label.length > 92 ? label.slice(0, 89) + "…" : label) + "</option>";
@@ -1151,31 +1160,29 @@
       "</div></section>" +
       '<section class="panel">' +
       '<div class="panel-head"><div><h2>' + esc(tpl.title) + "</h2>" +
-      (tpl.code ? '<p class="small muted">Symbol: ' + esc(tpl.code) + "</p>" : "") + "</div>" +
-      '<div class="pay-doc-actions">' +
-      '<button class="btn small" data-act="pnb-docx">Word (DOCX)</button>' +
-      '<button class="btn small" data-act="pnb-pdf">PDF</button>' +
-      '<button class="btn small" data-act="pnb-preview">Odśwież podgląd</button>' +
-      '<a class="btn small" href="' + esc(lib.rawHref(tpl)) + '" download>Wzór DOCX</a>' +
-      "</div></div>" +
+      (tpl.code ? '<p class="small muted">Symbol: ' + esc(tpl.code) + "</p>" : "") + "</div></div>" +
       (tpl.basis ? '<p class="small">' + esc(tpl.basis) + "</p>" : "") +
       '<p class="small muted">Wzór źródłowy: ' + esc(tpl.file) + " · wersja indeksu " +
       esc(lib.version) + "</p>" +
       "</section>" + fieldsHtml +
-      '<section class="panel"><h2>Podgląd dokumentu</h2>' +
+      '<section class="panel">' +
+      '<div class="panel-head"><h2>Podgląd dokumentu</h2>' +
+      '<div class="pay-doc-actions">' +
+      '<button class="btn small" data-act="pnb-docx">Word (DOCX)</button>' +
+      '<button class="btn small" data-act="pnb-pdf">PDF</button>' +
+      "</div></div>" +
       '<div id="pnb-stage" class="preview-stage"><div class="panel"><p>Generuję podgląd…</p></div></div></section>'
     );
   }
 
-  function renderPnbPreview() {
+  async function renderPnbPreview() {
     const stage = $("#pnb-stage");
     const tpl = currentPnb();
     if (!stage || !tpl || !window.PABPnb) return;
+    stage.innerHTML = '<div class="panel"><p>Generuję podgląd wzoru…</p></div>';
     try {
-      const doc = window.PABPnb.build(tpl.id, project);
-      window.PABTheme.use(doc, themeKey());
-      stage.innerHTML = '<div class="paper" style="' + window.PABTheme.style(themeKey()) + '">' +
-        window.PABRender.document(doc) + "</div>";
+      const html = await window.PABPnb.preview(tpl.id, project, themeKey());
+      stage.innerHTML = html;
     } catch (err) {
       stage.innerHTML = '<div class="panel"><h2>Nie udało się wygenerować podglądu</h2><p>' +
         esc(err.message || err) + "</p></div>";
@@ -1186,50 +1193,38 @@
     const tpl = currentPnb();
     if (!tpl) return Promise.reject(new Error("Brak wybranego wzoru PnB."));
     busyStart("Generuję DOCX…");
-    let filename = "";
-    try {
-      const doc = window.PABPnb.build(tpl.id, project);
-      filename = window.PABPnb.filename(tpl.id, project) + ".docx";
+    const filename = window.PABPnb.filename(tpl.id, project) + ".docx";
+    return window.PABPnb.generateDocx(tpl.id, project, themeKey()).then(function (bytes) {
       download(
-        window.PABDocx.build(doc, themeKey()),
+        bytes,
         filename,
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
       );
-    } catch (err) {
+      busyStop();
+      toast("Pobrano " + filename, "ok");
+      return filename;
+    }).catch(function (err) {
       busyStop();
       toast("Błąd generowania DOCX: " + (err.message || err), "err");
-      return Promise.reject(err);
-    }
-    busyStop();
-    toast("Pobrano " + filename, "ok");
-    return Promise.resolve(filename);
+      throw err;
+    });
   }
 
   function downloadPnbPdf() {
     const tpl = currentPnb();
     if (!tpl) return Promise.reject(new Error("Brak wybranego wzoru PnB."));
-    if (!window.PABPdf || !window.PABPdf.generate) {
+    if (!window.PABPdf || !window.PABPdf.generateFromDocx) {
       toast("Generator PDF nie został wczytany (js/pdf.js).", "err");
       return Promise.reject(new Error("Brak generatora PDF."));
     }
     busyStart("Generuję PDF…");
-    let task;
-    try {
-      const doc = window.PABPnb.build(tpl.id, project);
-      window.PABTheme.use(doc, themeKey());
-      const filename = window.PABPnb.filename(tpl.id, project) + ".pdf";
-      task = window.PABPdf.generate(doc, themeKey()).then(function (bytes) {
-        download(bytes, filename, "application/pdf");
-        busyStop();
-        toast("Zapisano " + filename, "ok");
-        return filename;
-      });
-    } catch (err) {
+    const filename = window.PABPnb.filename(tpl.id, project) + ".pdf";
+    return window.PABPnb.generatePdf(tpl.id, project, themeKey()).then(function (bytes) {
+      download(bytes, filename, "application/pdf");
       busyStop();
-      toast("Błąd generowania PDF: " + (err.message || err), "err");
-      return Promise.reject(err);
-    }
-    return task.catch(function (err) {
+      toast("Zapisano " + filename, "ok");
+      return filename;
+    }).catch(function (err) {
       busyStop();
       toast("Błąd generowania PDF: " + (err.message || err), "err");
       throw err;
@@ -2280,7 +2275,6 @@
     }
     if (act === "pnb-docx") return downloadPnbDocx().catch(function () {});
     if (act === "pnb-pdf") return downloadPnbPdf().catch(function () {});
-    if (act === "pnb-preview") return renderPnbPreview();
     if (act === "preview-print") return downloadPdf(previewKind);
     if (act === "preview-docx") return downloadDocx(previewKind);
     if (act === "dl-pdf" || act === "dl-docx") {

@@ -123,5 +123,59 @@
     return out;
   }
 
-  window.PABZip = { zip: zip, crc32: crc32, utf8: utf8 };
+  async function inflateRaw(data) {
+    if (typeof DecompressionStream === "undefined") {
+      throw new Error("Ta przeglądarka nie obsługuje dekompresji ZIP (DecompressionStream).");
+    }
+    const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+
+  /** Czyta dowolny plik ZIP (również deflate) – potrzebne do surowych wzorów DOCX. */
+  async function unzip(bytes) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const decoder = new TextDecoder();
+    let end = -1;
+    const floor = Math.max(0, bytes.length - 22 - 0xffff);
+    for (let i = bytes.length - 22; i >= floor; i--) {
+      if (view.getUint32(i, true) === 0x06054b50) {
+        end = i;
+        break;
+      }
+    }
+    if (end < 0) throw new Error("Nieprawidłowy plik ZIP (brak EOCD).");
+
+    const count = view.getUint16(end + 10, true);
+    let offset = view.getUint32(end + 16, true);
+    const entries = [];
+    for (let index = 0; index < count; index++) {
+      if (view.getUint32(offset, true) !== 0x02014b50) {
+        throw new Error("Nieprawidłowy plik ZIP (central directory).");
+      }
+      const method = view.getUint16(offset + 10, true);
+      const compressedSize = view.getUint32(offset + 20, true);
+      const nameLength = view.getUint16(offset + 28, true);
+      const extraLength = view.getUint16(offset + 30, true);
+      const commentLength = view.getUint16(offset + 32, true);
+      const local = view.getUint32(offset + 42, true);
+      const name = decoder.decode(bytes.subarray(offset + 46, offset + 46 + nameLength));
+      const localNameLength = view.getUint16(local + 26, true);
+      const localExtraLength = view.getUint16(local + 28, true);
+      const start = local + 30 + localNameLength + localExtraLength;
+      const packed = bytes.subarray(start, start + compressedSize);
+      let data;
+      if (method === 0) {
+        data = packed.slice();
+      } else if (method === 8) {
+        data = await inflateRaw(packed);
+      } else {
+        throw new Error("Nieobsługiwana metoda ZIP: " + method);
+      }
+      entries.push({ name: name, data: data });
+      offset += 46 + nameLength + extraLength + commentLength;
+    }
+    return entries;
+  }
+
+  window.PABZip = { zip: zip, unzip: unzip, crc32: crc32, utf8: utf8 };
 })();

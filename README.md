@@ -224,12 +224,13 @@ Skrypt:
 * generuje `sites\js\fields.js` z definicji pól (`ui_specs.py`),
 * wypisuje liczbę pól, grup i wersję.
 
-Następnie **podnieś numer wersji w odnośnikach `?v=`** w `index.html`
-(`app.css?v=1.9.20`, `js\app.js?v=1.9.20`, …). Bez tego przeglądarki użytkowników
+Następnie **podnieś token w odnośnikach `?v=`** w `index.html`
+(`app.css?v=1.9.20-2`, `js\app.js?v=1.9.20-2`, …). Bez tego przeglądarki użytkowników
 mogą trzymać stare pliki z pamięci podręcznej. Wersja `1.9.20` oznacza wersję
 statyczną bez płatności, z bezpośrednim eksportem PDF/DOCX w *Podglądzie*
 (bez licencji i bez TXT). PDF jest budowany w przeglądarce przez `js\pdf.js`,
-bez okna druku.
+bez okna druku. Token `-2` oznacza wyłącznie odświeżenie pamięci podręcznej
+po zmianie silnika PnB – numer wersji programu pozostaje `1.9.20`.
 
 ---
 
@@ -301,7 +302,7 @@ są rozpoznawane jako aliasy, dzięki czemu starsze projekty nie tracą wyglądu
 Każdy DOCX (nagłówek VML) i każda strona wydruku/PDF zawierają dwulinijkowy znak
 wodny **„BIM ARCHITECTS & CONSULTANTS / WERSJA TESTOWA”**. Zmiana motywu nie
 zmienia treści dokumentów – `sites\parity_hash.py` nadal potwierdza identyczne
-akapity. Statyczna wersja używa cache-bustingu `?v=1.9.20`.
+akapity. Statyczna wersja używa cache-bustingu `?v=1.9.20-2`.
 
 ---
 
@@ -314,17 +315,23 @@ wzoru zapisywane są wartości pól w bieżącym projekcie (klucze
 wspólne: nazwę inwestycji, inwestora, adres, e-mail, telefon, działki, organ
 i projekt. Negatywnie zaznaczone pola wyboru można zmieniać w miejscu.
 
-Wszystkie wzory mają trzy wyjścia:
+Wszystkie wzory mają dwa wyjścia, dostępne w sekcji „Podgląd dokumentu”:
 
-* **Word (DOCX)** – plik tworzony przez ten sam zapis OOXML co pozostałe
-  dokumenty, z dwulinijkowym znakiem wodnym i numeracją „Strona X z Y”,
-  także na okładce;
-* **PDF** – bezpośredni zapis pdf-lib/fontkit, pełne polskie znaki;
-* **Wzór DOCX** – surowy plik źródłowy z katalogu `pnb\`.
+* **Word (DOCX)** – generowany na bazie **surowego pliku z `pnb\`**: zostaje
+  jego układ, tabele, czcionki i Pola wyboru, a podmieniane są wyłącznie
+  wartości pól. Dodawany jest tylko dwulinijkowy znak wodny i stopka
+  „Strona X z Y” (bez zmiany treści wzoru);
+* **PDF** – odwzorowanie tego samego wzoru w pdf-lib/fontkit: zachowuje
+  akapity, wyrównanie, tabele i rozmiary czcionek, ma pełne polskie znaki,
+  znak wodny na każdej stronie i numerację „Strona X z Y”.
 
-Indeks formularzy znajduje się w `js\pnb-data.js` (34 wzory, 1559 pól),
-a silnik w `js\pnb.js`. Wygenerowane pliki są samowystarczalne i nie wymagają
-dostępu do katalogu `PnB` poza momentem regeneracji paczki.
+Lista wzorów jest sortowana alfabetycznie (A–Z) według widocznej etykiety,
+a podgląd odświeża się automatycznie po zmianie wzoru lub danych.
+
+Indeks formularzy znajduje się w `js\pnb-data.js` (34 wzory, 1559 pól,
+z kotwicami akapitów w `anchor`), a silnik w `js\pnb.js`. Wygenerowane pliki
+są samowystarczalne i nie wymagają dostępu do katalogu `PnB` poza momentem
+pobrania surowego wzoru przez przeglądarkę.
 
 ---
 

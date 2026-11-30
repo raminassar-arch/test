@@ -588,17 +588,20 @@
     );
   }
 
-  function footerXml() {
+  function footerPara() {
     const style = { font: T.headFont, size: 16, color: hx(T.muted) };
-    return (
-      XML_HEAD +
-      '<w:ftr xmlns:w="' + NS_W + '">' +
-      para(
-        run("Strona ", style) + field("PAGE", "1", style) + run(" z ", style) + field("NUMPAGES", "1", style),
-        { jc: "center", spacing: { before: 0, after: 0 } }
-      ) +
-      "</w:ftr>"
+    return para(
+      run("Strona ", style) + field("PAGE", "1", style) + run(" z ", style) + field("NUMPAGES", "1", style),
+      { jc: "center", spacing: { before: 0, after: 0 } }
     );
+  }
+
+  function footerXml() {
+    return XML_HEAD + '<w:ftr xmlns:w="' + NS_W + '">' + footerPara() + "</w:ftr>";
+  }
+
+  function watermarkPara() {
+    return para(watermarkXml("pnb"), { spacing: { before: 0, after: 0 } });
   }
 
   function documentXml(doc) {
@@ -728,6 +731,134 @@
     );
   }
 
+  function templateHeaderXml() {
+    return (
+      XML_HEAD +
+      '<w:hdr xmlns:w="' + NS_W + '" xmlns:v="urn:schemas-microsoft-com:vml" ' +
+      'xmlns:o="urn:schemas-microsoft-com:office:office">' +
+      watermarkPara() +
+      "</w:hdr>"
+    );
+  }
+
+  /** Dodaje numerację i znak wodny do surowego wzoru bez zmiany jego treści. */
+  function decorateTemplate(entries, opts) {
+    useTheme({ meta: { motyw: opts && opts.motyw } }, opts && opts.motyw);
+    const byName = {};
+    entries.forEach(function (entry) { byName[entry.name] = entry; });
+    const decoder = new TextDecoder();
+
+    function read(name, fallback) {
+      return byName[name] ? decoder.decode(byName[name].data) : fallback;
+    }
+    function put(name, text) {
+      const data = window.PABZip.utf8(text);
+      if (byName[name]) {
+        byName[name].data = data;
+      } else {
+        const entry = { name: name, data: data };
+        entries.push(entry);
+        byName[name] = entry;
+      }
+    }
+
+    const relType = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
+    const contentType = "application/vnd.openxmlformats-officedocument.wordprocessingml";
+    let types = read("[Content_Types].xml", "");
+    let rels = read(
+      "word/_rels/document.xml.rels",
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>'
+    );
+    let documentXmlText = read("word/document.xml", "");
+    let maxId = 0;
+    rels.replace(/Id="rId(\d+)"/g, function (whole, value) {
+      maxId = Math.max(maxId, Number(value) || 0);
+      return whole;
+    });
+
+    function addOverride(part, suffix) {
+      const full = "/" + part;
+      if (!types || types.indexOf(full) >= 0) return;
+      types = types.replace(
+        "</Types>",
+        '<Override PartName="' + full + '" ContentType="' + contentType + suffix + '"/></Types>'
+      );
+    }
+    function addRel(type, target) {
+      const id = "rId" + (maxId + 1);
+      maxId += 1;
+      rels = rels.replace(
+        "</Relationships>",
+        '<Relationship Id="' + id + '" Type="' + relType + type + '" Target="' + target + '"/></Relationships>'
+      );
+      return id;
+    }
+    function defaultReference(kind) {
+      const tags = documentXmlText.match(new RegExp("<w:" + kind + "Reference\\b[^>]*>", "g")) || [];
+      return tags.find(function (tag) { return /w:type="default"/.test(tag); }) || null;
+    }
+    function referenceId(tag) {
+      const match = tag && tag.match(/r:id="([^"]+)"/);
+      return match ? match[1] : "";
+    }
+    function partFromRel(id) {
+      const match = rels.match(new RegExp('<Relationship\\b[^>]*Id="' + id + '"[^>]*>'));
+      if (!match) return "";
+      const target = match[0].match(/Target="([^"]+)"/);
+      if (!target) return "";
+      return target[1].charAt(0) === "/"
+        ? target[1].replace(/^\//, "")
+        : "word/" + target[1];
+    }
+    function addReference(ref) {
+      documentXmlText = documentXmlText.replace(/<w:sectPr\b([^>]*?)(\/?)>/g, function (whole, attrs, selfClosing) {
+        if (selfClosing) return "<w:sectPr" + attrs + ">" + ref + "</w:sectPr>";
+        return whole + ref;
+      });
+    }
+    function insertAfterOpening(text, root, fragment, marker) {
+      if (text.indexOf(marker) >= 0) return text;
+      return text.replace(new RegExp("<w:" + root + "\\b[^>]*>"), function (opening) {
+        return opening + fragment;
+      });
+    }
+
+    const headerRef = defaultReference("header");
+    const headerPart = headerRef ? partFromRel(referenceId(headerRef)) : "";
+    if (headerPart && byName[headerPart]) {
+      put(headerPart, insertAfterOpening(read(headerPart, ""), "hdr", watermarkPara(), "pnbWatermark"));
+    } else {
+      const part = "word/headerPab.xml";
+      const id = addRel("header", "headerPab.xml");
+      addOverride(part, ".header+xml");
+      put(part, templateHeaderXml());
+      addReference('<w:headerReference w:type="default" r:id="' + id + '"/>');
+    }
+
+    const footerRef = defaultReference("footer");
+    const footerPart = footerRef ? partFromRel(referenceId(footerRef)) : "";
+    if (footerPart && byName[footerPart]) {
+      put(footerPart, insertAfterOpening(read(footerPart, ""), "ftr", footerPara(), "NUMPAGES"));
+    } else {
+      const part = "word/footerPab.xml";
+      const id = addRel("footer", "footerPab.xml");
+      addOverride(part, ".footer+xml");
+      put(part, footerXml());
+      addReference('<w:footerReference w:type="default" r:id="' + id + '"/>');
+    }
+
+    put("word/_rels/document.xml.rels", rels);
+    put("word/document.xml", documentXmlText);
+    if (types) put("[Content_Types].xml", types);
+
+    let settings = read("word/settings.xml", settingsXml());
+    if (settings.indexOf("updateFields") < 0) {
+      settings = settings.replace(/(<w:settings\b[^>]*>)/, '$1<w:updateFields w:val="true"/>');
+    }
+    put("word/settings.xml", settings);
+    return entries;
+  }
+
   function build(doc, theme) {
     useTheme(doc, theme);
     const meta = doc.meta || {};
@@ -749,5 +880,5 @@
     return window.PABZip.zip(entries);
   }
 
-  window.PABDocx = { build: build, esc: esc };
+  window.PABDocx = { build: build, decorateTemplate: decorateTemplate, esc: esc };
 })();
