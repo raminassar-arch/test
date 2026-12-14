@@ -232,6 +232,75 @@
     return cfg;
   }
 
+  // --- Efekt 3D/motion dla wszystkich stron ---------------------------------
+  // Zmienne CSS --pab-3d-* są zawsze dostępne na :root i w style().
+  // Domyślnie odpowiadają .scene-3d / [data-tilt] z app.css:
+  // perspective:1200px oraz przy ruchu myszy rotateX/rotateY z tilt.
+  // motionState przechowuje aktualne wartości sesji (podgląd/render),
+  // drukarki/PDF ignorują transformy – efekt jest tylko wizualny na ekranie.
+  var motionState = {
+    perspective: "1200px",
+    scale: 1,
+    rotateX: "0deg",
+    rotateY: "0deg",
+    rotateZ: "0deg",
+    animateDuration: "0s",
+    enabled: true,
+  };
+
+  function motionVarsCss() {
+    return (
+      "--pab-3d-perspective:" + motionState.perspective +
+      ";--pab-3d-scale:" + motionState.scale +
+      ";--pab-3d-rotate-x:" + motionState.rotateX +
+      ";--pab-3d-rotate-y:" + motionState.rotateY +
+      ";--pab-3d-rotate-z:" + motionState.rotateZ +
+      ";--pab-3d-animate-duration:" + motionState.animateDuration +
+      ";--pab-3d-enabled:" + (motionState.enabled ? "1" : "0")
+    );
+  }
+
+  function applyMotionVars(el) {
+    var root = el || (typeof document !== "undefined" ? document.documentElement : null);
+    if (!root || !root.style) return;
+    root.style.setProperty("--pab-3d-perspective", motionState.perspective);
+    root.style.setProperty("--pab-3d-scale", String(motionState.scale));
+    root.style.setProperty("--pab-3d-rotate-x", motionState.rotateX);
+    root.style.setProperty("--pab-3d-rotate-y", motionState.rotateY);
+    root.style.setProperty("--pab-3d-rotate-z", motionState.rotateZ);
+    root.style.setProperty("--pab-3d-animate-duration", motionState.animateDuration);
+    root.style.setProperty("--pab-3d-enabled", motionState.enabled ? "1" : "0");
+    var reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) root.style.setProperty("--pab-3d-animate-duration", "0s");
+  }
+
+  function motionFromPointer(e, tiltEl) {
+    var max = parseFloat(
+      (tiltEl && tiltEl.getAttribute && tiltEl.getAttribute("data-tilt-max")) || "8"
+    );
+    if (!isFinite(max) || max <= 0) max = 8;
+    var rect =
+      tiltEl && tiltEl.getBoundingClientRect ? tiltEl.getBoundingClientRect() : null;
+    var px = 0.5, py = 0.5;
+    if (rect && rect.width > 0 && rect.height > 0 && e) {
+      px = (e.clientX - rect.left) / rect.width;
+      py = (e.clientY - rect.top) / rect.height;
+      if (!isFinite(px)) px = 0.5;
+      if (!isFinite(py)) py = 0.5;
+      px = Math.max(0, Math.min(1, px));
+      py = Math.max(0, Math.min(1, py));
+    }
+    motionState.rotateX = (((0.5 - py) * 2 * max).toFixed(2) + "deg");
+    motionState.rotateY = (((px - 0.5) * 2 * max).toFixed(2) + "deg");
+    motionState.rotateZ = "0deg";
+    motionState.scale = 1;
+    applyMotionVars();
+    return motionState;
+  }
+
   /** Deklaracje CSS do wstawienia bezpośrednio w atrybucie style. */
   function style(value) {
     const t = get(value);
@@ -258,13 +327,51 @@
       "--pab-h2-size:" + t.css.h2Size,
       "--pab-cover-rule:" + (t.docx.coverRuleSize / 8) + "pt",
       "--pab-h1-rule:" + (t.docx.h1RuleSize ? (t.docx.h1RuleSize / 8) + "pt" : "0"),
+      "--pab-3d-perspective:1200px",
+      "--pab-3d-scale:1",
+      "--pab-3d-rotate-x:0deg",
+      "--pab-3d-rotate-y:0deg",
+      "--pab-3d-rotate-z:0deg",
+      "--pab-3d-animate-duration:0s",
     ].join(";");
   }
 
   /** Zmienne CSS dla wydruku (PDF) i podglądu dokumentu. */
   function cssVars(value, selector) {
-    return (selector || ":root") + "{" + style(value) + "}";
+    return (selector || ":root") + "{" + style(value) + ";" + motionVarsCss() + "}";
   }
+
+  var motionApi = {
+    state: motionState,
+    apply: applyMotionVars,
+    fromPointer: motionFromPointer,
+    cssVars: motionVarsCss,
+    set: function (partial) {
+      if (partial && typeof partial === "object") {
+        for (var k in partial) {
+          if (Object.prototype.hasOwnProperty.call(partial, k)) motionState[k] = partial[k];
+        }
+      }
+      applyMotionVars();
+      return motionState;
+    },
+  };
+
+  try {
+    if (typeof window !== "undefined") {
+      window.PABMotion3D = motionApi;
+      // Odbieraj tilt z app.js ([data-tilt] / pointermove) i synchronizuj --pab-3d-*.
+      document.addEventListener("pointermove", function (e) {
+        var t = e.target && e.target.closest ? e.target.closest("[data-tilt]") : null;
+        if (t) motionFromPointer(e, t);
+      }, true);
+      document.addEventListener("pointerleave", function () {
+        motionState.rotateX = "0deg";
+        motionState.rotateY = "0deg";
+        applyMotionVars();
+      }, true);
+    }
+  } catch (_) {}
 
   window.PABTheme = {
     DEFAULT: DEFAULT,
