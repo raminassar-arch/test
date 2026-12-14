@@ -1712,24 +1712,60 @@
     nodes.forEach(function (el) {
       if (el.__tiltBound) return;
       el.__tiltBound = true;
-      var max = parseFloat(el.getAttribute("data-tilt-max") || "8");
+      var max = parseFloat(el.getAttribute("data-tilt-max") || "10");
+      if (!isFinite(max) || max <= 0) max = 10;
+      var scaleAttr = parseFloat(el.getAttribute("data-tilt-scale") || "1.03");
+      var perspective = parseFloat(el.getAttribute("data-tilt-perspective") || "1100");
+      // inject helpers if missing (idyvwatnie, nie psuje istniejącego HTML)
+      if (!el.querySelector(".tilt-glow")) {
+        var glow = document.createElement("span");
+        glow.className = "tilt-glow";
+        el.appendChild(glow);
+      }
+      var raf = null;
+      var tx = 0.5, ty = 0.5, cx = 0.5, cy = 0.5;
+      var trx = 0, try_ = 0, crx = 0, cry = 0;
+      function renderTilt() {
+        // płynne podążanie (lerp) — bardziej „atrakcyjne” niż sztywny tilt
+        cx += (tx - cx) * 0.18;
+        cy += (ty - cy) * 0.18;
+        var targetRx = (0.5 - ty) * max * 2;
+        var targetRy = (tx - 0.5) * max * 2;
+        crx += (targetRx - crx) * 0.18;
+        cry += (targetRy - cry) * 0.18;
+        var dist = Math.sqrt(Math.pow(tx - 0.5, 2) + Math.pow(ty - 0.5, 2));
+        var s = 1 + (scaleAttr - 1) * Math.min(1, dist * 2.2);
+        el.style.transform =
+          "perspective(" + perspective + "px) rotateX(" + crx.toFixed(2) + "deg) rotateY(" + cry.toFixed(2) + "deg) translateZ(0) scale(" + s.toFixed(3) + ")";
+        el.style.setProperty("--shine-x", (cx * 100).toFixed(1) + "%");
+        el.style.setProperty("--shine-y", (cy * 100).toFixed(1) + "%");
+        el.style.setProperty("--glow-x", (cx * 100).toFixed(1) + "%");
+        el.style.setProperty("--glow-y", (cy * 100).toFixed(1) + "%");
+        el.style.setProperty("--tilt-rx", crx.toFixed(2) + "deg");
+        el.style.setProperty("--tilt-ry", cry.toFixed(2) + "deg");
+        raf = window.requestAnimationFrame(renderTilt);
+      }
       function onMove(ev) {
         var r = el.getBoundingClientRect();
-        var x = (ev.clientX - r.left) / r.width;
-        var y = (ev.clientY - r.top) / r.height;
-        var rx = (0.5 - y) * max * 2;
-        var ry = (x - 0.5) * max * 2;
-        el.style.transform = "perspective(900px) rotateX(" + rx.toFixed(2) + "deg) rotateY(" + ry.toFixed(2) + "deg) translateZ(0)";
-        el.style.setProperty("--shine-x", (x * 100).toFixed(1) + "%");
-        el.style.setProperty("--shine-y", (y * 100).toFixed(1) + "%");
+        if (!r.width || !r.height) return;
+        tx = (ev.clientX - r.left) / r.width;
+        ty = (ev.clientY - r.top) / r.height;
+        tx = Math.max(0, Math.min(1, tx));
+        ty = Math.max(0, Math.min(1, ty));
         el.classList.add("tilt-active");
+        if (!raf) raf = window.requestAnimationFrame(renderTilt);
       }
       function onLeave() {
+        if (raf) { window.cancelAnimationFrame(raf); raf = null; }
+        tx = 0.5; ty = 0.5; trx = 0; try_ = 0;
         el.style.transform = "";
         el.classList.remove("tilt-active");
+        el.style.removeProperty("--tilt-rx");
+        el.style.removeProperty("--tilt-ry");
       }
-      el.addEventListener("pointermove", onMove);
+      el.addEventListener("pointermove", onMove, { passive: true });
       el.addEventListener("pointerleave", onLeave);
+      el.addEventListener("pointerdown", onMove, { passive: true });
     });
   }
 
