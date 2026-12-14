@@ -334,7 +334,7 @@
     if (!root) return;
     var info = appInfo();
     root.innerHTML =
-      '<div class="login-screen">' +
+      '<div class="login-screen scene-3d">' +
       '<div class="login-panel">' +
       '<div class="login-brand">' +
       '<span class="login-logo">PAB</span>' +
@@ -342,7 +342,8 @@
       "<p>" + esc(info.tagline) + "</p>" +
       "</div>" +
 
-      '<form class="login-card" id="login-form" autocomplete="on">' +
+      '<form class="login-card" data-tilt data-tilt-max="5" id="login-form" autocomplete="on">' +
+      '<div class="tilt-shine"></div>' +
       "<h2>Logowanie</h2>" +
       '<p class="login-sub">Podaj dane dostępu, aby rozpocząć pracę.</p>' +
       '<div class="login-error" id="login-error" role="alert" hidden></div>' +
@@ -379,6 +380,7 @@
       loginError.hidden = true;
       if (typeof onSuccess === "function") onSuccess();
     });
+    if (window.PABInitTilt) window.PABInitTilt(root);
   }
 
   /** Wyświetla ekran tworzenia konta (osobna strona rejestracja.html). */
@@ -386,7 +388,7 @@
     if (!root) return;
     var info = appInfo();
     root.innerHTML =
-      '<div class="login-screen">' +
+      '<div class="login-screen scene-3d">' +
       '<div class="login-panel">' +
       '<div class="login-brand">' +
       '<span class="login-logo">PAB</span>' +
@@ -394,7 +396,8 @@
       "<p>" + esc(info.tagline) + "</p>" +
       "</div>" +
 
-      '<form class="login-card" id="register-form" autocomplete="on">' +
+      '<form class="login-card" data-tilt data-tilt-max="5" id="register-form" autocomplete="on">' +
+      '<div class="tilt-shine"></div>' +
       "<h2>Utwórz konto</h2>" +
       '<p class="login-sub">Nowe konto dostanie własny, osobny projekt. ' +
       "Zapisze się tylko w tej przeglądarce na tym urządzeniu.</p>" +

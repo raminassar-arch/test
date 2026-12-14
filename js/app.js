@@ -422,6 +422,7 @@
     saveProject(true);
     if (message) toast(message);
     render();
+    initTilt(document);
   }
 
   function touchProject(id) {
@@ -994,8 +995,8 @@
     }, 0);
 
     return (
-      '<section class="hero">' +
-      '<div class="hero-text">' +
+      '<section class="hero scene-3d">' +
+      '<div class="hero-text" data-tilt data-tilt-max="6">' +
       "<h1>Dokumentacja do pozwolenia na budowę</h1>" +
       "<p>PZT, PAB, wniosek, oświadczenie, informacja i plan BIOZ oraz wykaz załączników – " +
       "wypełnij dane raz, a program przygotuje komplet dokumentów w formatach DOCX i PDF.</p>" +
@@ -1007,7 +1008,8 @@
       '<label class="btn file">Z PDF<input type="file" accept=".pdf,application/pdf" data-act="import-pdf" hidden></label>' +
       "</div>" +
       "</div>" +
-      '<div class="hero-card">' +
+      '<div class="hero-card" data-tilt data-tilt-max="10">' +
+      '<div class="tilt-shine"></div>' +
       '<div class="ring" style="--pct:' + pct + '"><span>' + pct + "%</span></div>" +
       "<h2>Kompletność danych</h2>" +
       "<p>" + filled + " z " + F.required.length + " pól wymaganych</p>" +
@@ -1698,6 +1700,38 @@
   }
 
   // --- render --------------------------------------------------------------
+
+  window.PABInitTilt = initTilt;
+  function initTilt(root) {
+    /* exposed for auth screens */
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) return;
+    var fine = window.matchMedia && window.matchMedia("(pointer: fine)").matches;
+    if (!fine) return;
+    var nodes = (root || document).querySelectorAll("[data-tilt]");
+    nodes.forEach(function (el) {
+      if (el.__tiltBound) return;
+      el.__tiltBound = true;
+      var max = parseFloat(el.getAttribute("data-tilt-max") || "8");
+      function onMove(ev) {
+        var r = el.getBoundingClientRect();
+        var x = (ev.clientX - r.left) / r.width;
+        var y = (ev.clientY - r.top) / r.height;
+        var rx = (0.5 - y) * max * 2;
+        var ry = (x - 0.5) * max * 2;
+        el.style.transform = "perspective(900px) rotateX(" + rx.toFixed(2) + "deg) rotateY(" + ry.toFixed(2) + "deg) translateZ(0)";
+        el.style.setProperty("--shine-x", (x * 100).toFixed(1) + "%");
+        el.style.setProperty("--shine-y", (y * 100).toFixed(1) + "%");
+        el.classList.add("tilt-active");
+      }
+      function onLeave() {
+        el.style.transform = "";
+        el.classList.remove("tilt-active");
+      }
+      el.addEventListener("pointermove", onMove);
+      el.addEventListener("pointerleave", onLeave);
+    });
+  }
 
   function render() {
     if (!project) project = emptyProject();
@@ -2930,7 +2964,7 @@
     });
     document.addEventListener("keydown", onGlobalSearchKeydown);
     document.addEventListener("change", onFile);
-    window.addEventListener("hashchange", render);
+    window.addEventListener("hashchange", function(){ render(); initTilt(document); });
 
     migrateLegacyProject();
     const stored = loadProject();

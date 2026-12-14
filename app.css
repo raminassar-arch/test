@@ -921,3 +921,127 @@ tr.issue-focus { background: var(--gold-pale); }
   .login-brand { text-align: center; padding: 0; }
   .login-logo { margin-left: auto; margin-right: auto; }
 }
+
+
+/* --- Efekt 3D (hero / logowanie) ---------------------------------------- */
+.scene-3d { perspective: 1200px; }
+[data-tilt] {
+  transform-style: preserve-3d;
+  transition: transform 180ms ease, box-shadow 220ms ease;
+  will-change: transform;
+  position: relative;
+}
+[data-tilt].tilt-active {
+  transition: transform 60ms linear, box-shadow 220ms ease;
+  box-shadow: 0 18px 50px rgba(12, 59, 44, 0.22), 0 4px 14px rgba(12, 59, 44, 0.12);
+}
+[data-tilt] .tilt-shine {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(circle at var(--shine-x, 50%) var(--shine-y, 50%), rgba(255,255,255,0.28), rgba(255,255,255,0.0) 55%);
+  opacity: 0;
+  transition: opacity 220ms ease;
+  mix-blend-mode: screen;
+}
+[data-tilt].tilt-active .tilt-shine { opacity: 1; }
+[data-tilt] .tilt-depth { transform: translateZ(28px); }
+[data-tilt] .tilt-depth-sm { transform: translateZ(14px); }
+
+.hero.scene-3d .hero-text,
+.hero.scene-3d .hero-card { transform-style: preserve-3d; }
+.hero-card {
+  background:
+    radial-gradient(120% 90% at 20% 10%, rgba(228,194,116,0.22), transparent 45%),
+    linear-gradient(160deg, #1a6a52 0%, var(--green-deep) 45%, #08281d 100%);
+  overflow: hidden;
+  position: relative;
+}
+.hero-card::after {
+  content: "";
+  position: absolute;
+  width: 220px; height: 220px;
+  right: -70px; top: -70px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, rgba(228,194,116,0.35), rgba(228,194,116,0.0) 70%);
+  transform: translateZ(10px);
+  pointer-events: none;
+}
+.hero-card .ring { transform: translateZ(34px); box-shadow: 0 10px 28px rgba(0,0,0,0.22); }
+.hero-card h2, .hero-card p { transform: translateZ(18px); }
+
+.hero-text { animation: heroFloat 7s ease-in-out infinite; }
+.hero-card { animation: heroFloat 8s ease-in-out infinite 0.6s; }
+@keyframes heroFloat {
+  0%,100% { transform: translateY(0px) rotateX(0deg) rotateY(0deg); }
+  25% { transform: translateY(-6px) rotateX(0.6deg) rotateY(-0.5deg); }
+  50% { transform: translateY(-2px) rotateX(0deg) rotateY(0.4deg); }
+  75% { transform: translateY(-8px) rotateX(-0.4deg) rotateY(0.2deg); }
+}
+.hero.scene-3d [data-tilt].tilt-active { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-text, .hero-card, .login-card { animation: none !important; }
+}
+
+.login-screen {
+  background:
+    radial-gradient(900px 500px at 15% 20%, rgba(228,194,116,0.18), transparent 60%),
+    radial-gradient(700px 420px at 85% 75%, rgba(94,191,150,0.16), transparent 60%),
+    linear-gradient(145deg, #082a1f 0%, var(--green-deep) 40%, #1a5c45 100%);
+  overflow: hidden;
+  position: relative;
+}
+.login-screen::before, .login-screen::after {
+  content: "";
+  position: absolute;
+  border-radius: 28px;
+  border: 1px solid rgba(228,194,116,0.22);
+  background: linear-gradient(145deg, rgba(255,255,255,0.08), rgba(255,255,255,0.01));
+  box-shadow: 0 20px 60px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.2);
+  backdrop-filter: blur(2px);
+  pointer-events: none;
+}
+.login-screen::before {
+  width: 220px; height: 220px;
+  left: 6%; top: 10%;
+  transform: perspective(900px) rotateY(18deg) rotateX(14deg) rotate(-8deg);
+  animation: float3d 9s ease-in-out infinite;
+}
+.login-screen::after {
+  width: 160px; height: 160px;
+  right: 8%; bottom: 10%;
+  transform: perspective(900px) rotateY(-22deg) rotateX(10deg) rotate(12deg);
+  animation: float3d 11s ease-in-out infinite reverse;
+}
+@keyframes float3d {
+  0%,100% { transform: perspective(900px) rotateY(18deg) rotateX(14deg) translateY(0px) rotate(-8deg); }
+  50% { transform: perspective(900px) rotateY(10deg) rotateX(20deg) translateY(-16px) rotate(-4deg); }
+}
+.login-panel { position: relative; z-index: 1; }
+.login-card {
+  transform-style: preserve-3d;
+  box-shadow: 0 18px 50px rgba(0,0,0,0.22), 0 2px 8px rgba(0,0,0,0.08);
+}
+
+.login-card { animation: cardFloat 8s ease-in-out infinite; }
+@keyframes cardFloat {
+  0%,100% { transform: translateY(0px) rotateX(0deg); }
+  50% { transform: translateY(-5px) rotateX(0.5deg); }
+}
+.login-card.tilt-active { animation: none; }
+.login-card h2, .login-card .login-sub, .login-card .field,
+.login-card .login-remember, .login-card .login-submit, .login-card .login-switch,
+.login-card .login-foot, .login-card .login-hint { transform: translateZ(16px); }
+.login-logo {
+  box-shadow: 0 16px 36px rgba(0,0,0,0.28), inset 0 0 0 1px rgba(255,255,255,0.35);
+  transform: perspective(700px) rotateY(-14deg) rotateX(10deg);
+  transition: transform 300ms ease;
+}
+.login-brand:hover .login-logo { transform: perspective(700px) rotateY(0deg) rotateX(0deg) scale(1.04); }
+
+@media (prefers-reduced-motion: reduce) {
+  .login-screen::before, .login-screen::after { animation: none; }
+  [data-tilt], [data-tilt].tilt-active { transition: none; }
+}
